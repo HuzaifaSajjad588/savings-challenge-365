@@ -1,15 +1,15 @@
-import 'dart:io';
-import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import '../../core/services/backup_io.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/url_opener.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/providers/challenge_provider.dart';
 import '../../data/providers/settings_provider.dart';
+import '../../data/providers/sync_provider.dart';
 import '../../widgets/section_card.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -19,6 +19,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final challenge = ref.watch(challengeProvider);
     final settings = ref.watch(settingsProvider);
+    final sync = ref.watch(syncProvider);
     final colors = context.appColors;
 
     return ListView(
@@ -101,70 +102,84 @@ class SettingsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
 
-        // Daily Reminder
-        Text('Daily Reminder', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 10),
-        SectionCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            children: [
-              SwitchListTile(
-                secondary: const Icon(Icons.notifications_outlined),
-                title: const Text('Daily reminder'),
-                subtitle: Text(
-                  settings.reminderEnabled
-                      ? 'Scheduled for ${settings.reminderTime.format(context)}'
-                      : 'Off',
-                ),
-                value: settings.reminderEnabled,
-                activeThumbColor: colors.accent,
-                onChanged: (enabled) async {
-                  await ref
-                      .read(settingsProvider.notifier)
-                      .setReminder(enabled: enabled);
-                  if (enabled) {
-                    await NotificationService.instance.scheduleDailyReminder(
-                      hour: settings.reminderHour,
-                      minute: settings.reminderMinute,
-                    );
-                  } else {
-                    await NotificationService.instance.cancelDailyReminder();
-                  }
-                },
-              ),
-              if (settings.reminderEnabled) ...[
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.access_time_rounded),
-                  title: const Text('Reminder time'),
-                  subtitle: Text(settings.reminderTime.format(context)),
-                  trailing: Icon(
-                    Icons.chevron_right_rounded,
-                    color: colors.mutedText,
+        // Daily Reminder (Android/mobile only; skipped on web)
+        if (!kIsWeb) ...[
+          Text('Daily Reminder', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 10),
+          SectionCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.notifications_outlined),
+                  title: const Text('Daily reminder'),
+                  subtitle: Text(
+                    settings.reminderEnabled
+                        ? 'Scheduled for ${settings.reminderTime.format(context)}'
+                        : 'Off',
                   ),
-                  onTap: () async {
-                    final picked = await showTimePicker(
-                      context: context,
-                      initialTime: settings.reminderTime,
-                    );
-                    if (picked != null) {
-                      await ref.read(settingsProvider.notifier).setReminder(
-                            enabled: true,
-                            hour: picked.hour,
-                            minute: picked.minute,
-                          );
+                  value: settings.reminderEnabled,
+                  activeThumbColor: colors.accent,
+                  onChanged: (enabled) async {
+                    await ref
+                        .read(settingsProvider.notifier)
+                        .setReminder(enabled: enabled);
+                    if (enabled) {
                       await NotificationService.instance.scheduleDailyReminder(
-                        hour: picked.hour,
-                        minute: picked.minute,
+                        hour: settings.reminderHour,
+                        minute: settings.reminderMinute,
                       );
+                    } else {
+                      await NotificationService.instance.cancelDailyReminder();
                     }
                   },
                 ),
+                if (settings.reminderEnabled) ...[
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.access_time_rounded),
+                    title: const Text('Reminder time'),
+                    subtitle: Text(settings.reminderTime.format(context)),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.mutedText,
+                    ),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: settings.reminderTime,
+                      );
+                      if (picked != null) {
+                        await ref.read(settingsProvider.notifier).setReminder(
+                              enabled: true,
+                              hour: picked.hour,
+                              minute: picked.minute,
+                            );
+                        await NotificationService.instance
+                            .scheduleDailyReminder(
+                          hour: picked.hour,
+                          minute: picked.minute,
+                        );
+                      }
+                    },
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 20),
+          const SizedBox(height: 20),
+        ],
+
+        // Optional Google Drive Sync (Web)
+        if (kIsWeb) ...[
+          Text(
+            'Google Drive Sync (Optional)',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          _GoogleDriveSyncCard(sync: sync),
+          const SizedBox(height: 20),
+        ],
 
         // Backup & Reset
         Text('Backup & Data', style: Theme.of(context).textTheme.titleLarge),
@@ -176,7 +191,11 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.upload_file_outlined),
                 title: const Text('Export JSON backup'),
-                subtitle: const Text('Save or share your challenge data'),
+                subtitle: Text(
+                  kIsWeb
+                      ? 'Download your challenge data as a .json file'
+                      : 'Save or share your challenge data',
+                ),
                 onTap: () => _exportBackup(context, ref),
               ),
               const Divider(),
@@ -205,6 +224,40 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         ),
+
+        // Legal & Home links (Web)
+        if (kIsWeb) ...[
+          const SizedBox(height: 20),
+          Text('About & Legal', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 10),
+          SectionCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.home_outlined),
+                  title: const Text('TileSave 365 Home Page'),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => openRelativePage('../'),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Privacy Policy'),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => openRelativePage('../privacy.html'),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: const Text('Terms of Service'),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => openRelativePage('../terms.html'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -277,7 +330,6 @@ class SettingsScreen extends ConsumerWidget {
 
     if (newMax == null || newMax == state.config.maxAmount) return;
 
-    // Warn if lowering maxAmount would remove already-done tiles.
     final orphaned = state.entriesByAmount.values
         .where((e) => e.amount > newMax)
         .toList();
@@ -320,24 +372,23 @@ class SettingsScreen extends ConsumerWidget {
         state.entriesByAmount.values,
       );
 
-      final dir = await getTemporaryDirectory();
       final now = DateTime.now();
       final stamp =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-      final file = File('${dir.path}/savings_challenge_backup_$stamp.json');
-      await file.writeAsString(jsonStr, flush: true);
 
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: '365 Savings Challenge Backup ($stamp)',
-        ),
+      await BackupIo.exportJsonFile(
+        fileName: 'savings_challenge_backup_$stamp.json',
+        jsonContent: jsonStr,
+        subject: 'TileSave 365 Backup ($stamp)',
       );
+
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Backup exported. Note: goal photo is not included in JSON backups.',
+              kIsWeb
+                  ? 'Backup JSON downloaded.'
+                  : 'Backup exported. Note: goal photo is not included in JSON backups.',
             ),
           ),
         );
@@ -353,17 +404,8 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _importBackup(BuildContext context, WidgetRef ref) async {
     try {
-      final files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
-      if (files.isEmpty) return;
-
-      final file = files.first;
-      if (file.path == null) {
-        throw const FormatException('Could not read the selected file.');
-      }
-      final rawJson = await File(file.path!).readAsString();
+      final rawJson = await BackupIo.pickAndReadJsonFile();
+      if (rawJson == null) return;
 
       final repo = ref.read(challengeRepositoryProvider);
       final parsed = repo.parseBackupJson(rawJson);
@@ -465,6 +507,272 @@ class SettingsScreen extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('All challenge data has been reset')),
+        );
+      }
+    }
+  }
+}
+
+class _GoogleDriveSyncCard extends ConsumerWidget {
+  const _GoogleDriveSyncCard({required this.sync});
+
+  final SyncState sync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
+    if (!sync.isSignedIn) {
+      return SectionCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Sign in to back up and sync your savings privately to your own Google Drive app folder.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            if (sync.errorMessage != null) ...[
+              Text(
+                sync.errorMessage!,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+              const SizedBox(height: 10),
+            ],
+            OutlinedButton.icon(
+              onPressed: sync.isSyncing
+                  ? null
+                  : () => ref.read(syncProvider.notifier).signInAndSync(
+                        askMoveGuestData: (email, count) =>
+                            _askMoveGuestDialog(context, email, count),
+                      ),
+              icon: const Icon(Icons.login_rounded, size: 18),
+              label: Text(
+                sync.isSyncing ? 'Signing in...' : 'Sign in with Google',
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final account = sync.account!;
+    final lastSyncText = sync.lastSyncAt != null
+        ? 'Last synced ${AppFormatters.formatDate(sync.lastSyncAt!)} at ${AppFormatters.formatTime(sync.lastSyncAt!)}'
+        : 'Not synced yet';
+
+    return SectionCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        children: [
+          ListTile(
+            leading: Icon(Icons.cloud_done_outlined, color: colors.accent),
+            title: Text(account.email),
+            subtitle: Text(
+              sync.errorMessage ??
+                  (!sync.syncEnabled
+                      ? 'Sync is turned off'
+                      : sync.pendingSync
+                          ? '$lastSyncText • Pending offline changes'
+                          : lastSyncText),
+              style: sync.errorMessage != null
+                  ? TextStyle(color: Theme.of(context).colorScheme.error)
+                  : null,
+            ),
+          ),
+          const Divider(),
+          SwitchListTile(
+            secondary: const Icon(Icons.sync_rounded),
+            title: const Text('Auto-sync to Google Drive'),
+            value: sync.syncEnabled,
+            activeThumbColor: colors.accent,
+            onChanged: (val) =>
+                ref.read(syncProvider.notifier).setSyncEnabled(val),
+          ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (sync.needsReconnect || !sync.hasLiveToken)
+                  FilledButton.icon(
+                    onPressed: sync.isSyncing
+                        ? null
+                        : () => ref.read(syncProvider.notifier).reconnect(),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Reconnect'),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: sync.isSyncing
+                        ? null
+                        : () => ref.read(syncProvider.notifier).syncNow(),
+                    icon: const Icon(Icons.sync_rounded, size: 18),
+                    label: Text(sync.isSyncing ? 'Syncing...' : 'Sync now'),
+                  ),
+                OutlinedButton(
+                  onPressed: sync.isSyncing
+                      ? null
+                      : () => _confirmSignOut(
+                            context,
+                            ref,
+                            revokeGoogleAccess: false,
+                          ),
+                  child: const Text('Sign out'),
+                ),
+                OutlinedButton(
+                  onPressed: sync.isSyncing
+                      ? null
+                      : () => _confirmSignOut(
+                            context,
+                            ref,
+                            revokeGoogleAccess: true,
+                          ),
+                  child: const Text('Disconnect Google'),
+                ),
+                TextButton(
+                  onPressed: sync.isSyncing
+                      ? null
+                      : () => _confirmDeleteDriveData(context, ref),
+                  child: Text(
+                    'Delete my Drive data',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _askMoveGuestDialog(
+    BuildContext context,
+    String email,
+    int guestCount,
+  ) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Move guest data?'),
+        content: Text(
+          'You have $guestCount saved tile(s) as a guest on this device. Move them into $email?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(null),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep separate'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Move to account'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmSignOut(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool revokeGoogleAccess,
+  }) async {
+    bool removeLocalData = false;
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            revokeGoogleAccess ? 'Disconnect Google?' : 'Sign out?',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                revokeGoogleAccess
+                    ? 'Revokes Google Drive access for this app and returns to guest mode.'
+                    : 'Returns to guest mode. Your Google Drive backup stays safe.',
+              ),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: removeLocalData,
+                onChanged: (v) =>
+                    setDialogState(() => removeLocalData = v ?? false),
+                title: const Text("Remove this account's data from this device"),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(revokeGoogleAccess ? 'Disconnect' : 'Sign out'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (proceed == true) {
+      await ref.read(syncProvider.notifier).signOut(
+            removeLocalAccountData: removeLocalData,
+            revokeGoogleAccess: revokeGoogleAccess,
+          );
+    }
+  }
+
+  Future<void> _confirmDeleteDriveData(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete my Drive data?'),
+        content: const Text(
+          'This permanently deletes your backup file from Google Drive and turns sync off so it will not be re-uploaded. Your local data on this device stays untouched.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete Drive data'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await ref.read(syncProvider.notifier).deleteDriveData();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Drive backup deleted and sync turned off.'),
+          ),
         );
       }
     }

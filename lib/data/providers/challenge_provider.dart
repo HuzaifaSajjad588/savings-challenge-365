@@ -15,6 +15,11 @@ final challengeRepositoryProvider = Provider<ChallengeRepository>((ref) {
   return ChallengeRepository(ref.watch(sharedPreferencesProvider));
 });
 
+/// Optional callback hook invoked after local mutations so web Drive sync
+/// can upload changes in the background without creating a circular dependency.
+final onChallengeLocalChangeProvider =
+    Provider<void Function()?>((ref) => null);
+
 /// Immutable snapshot of the challenge state.
 /// Note: totalSaved is NEVER stored; it is always derived from [entriesByAmount].
 class ChallengeState {
@@ -29,17 +34,14 @@ class ChallengeState {
   int get totalSaved =>
       entriesByAmount.values.fold(0, (sum, entry) => sum + entry.amount);
 
-  /// Challenge sum (e.g. Rs 66,795 for 365 tiles).
   int get goal => config.goal;
 
-  /// Custom goal amount if set, otherwise challenge total.
   int get effectiveGoal => config.effectiveGoal;
 
   int get remainingAmount => (goal - totalSaved).clamp(0, goal);
 
   int get tilesDoneCount => entriesByAmount.length;
 
-  /// Progress against [effectiveGoal], capped at 100% (1.0).
   double get progress =>
       effectiveGoal == 0 ? 0.0 : (totalSaved / effectiveGoal).clamp(0.0, 1.0);
 
@@ -51,7 +53,6 @@ class ChallengeState {
     return list;
   }
 
-  /// Total saved per payment place (Cash, Easypaisa, JazzCash, Bank).
   Map<PaymentPlace, int> get totalsByPaymentPlace {
     final totals = {
       for (final place in PaymentPlace.values) place: 0,
@@ -63,7 +64,6 @@ class ChallengeState {
     return totals;
   }
 
-  /// Groups entries by normalized calendar date for Calendar & Trends screens.
   Map<DateTime, List<SavingEntry>> get entriesByDay {
     final map = <DateTime, List<SavingEntry>>{};
     for (final entry in entriesByAmount.values) {
@@ -83,10 +83,6 @@ class ChallengeState {
     );
   }
 
-  /// Today's suggestion:
-  /// 1. Tile matching the current challenge day number if in 1..maxAmount and pending.
-  /// 2. Otherwise the smallest pending tile in 1..maxAmount.
-  /// 3. Null if all tiles are completed.
   int? suggestedTile({DateTime? today}) {
     final dayNum =
         ChallengeDateUtils.challengeDayNumber(config.startDate, today: today);
@@ -107,6 +103,11 @@ class ChallengeState {
     return pending;
   }
 
+  ChallengeData toChallengeData() => ChallengeData(
+        config: config,
+        entries: entriesByAmount.values.toList(),
+      );
+
   ChallengeState copyWith({
     ChallengeConfig? config,
     Map<int, SavingEntry>? entriesByAmount,
@@ -119,10 +120,14 @@ class ChallengeState {
 }
 
 class ChallengeNotifier extends Notifier<ChallengeState> {
+  String? get _activeAccountId =>
+      ref.read(challengeRepositoryProvider).loadActiveAccount()?.accountId;
+
   @override
   ChallengeState build() {
     final repo = ref.read(challengeRepositoryProvider);
-    final loaded = repo.loadChallengeData();
+    final accountId = repo.loadActiveAccount()?.accountId;
+    final loaded = repo.loadChallengeData(accountId: accountId);
     if (loaded == null) {
       return ChallengeState(
         config: ChallengeConfig(startDate: DateTime.now()),
@@ -137,15 +142,37 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     );
   }
 
-  Future<void> _persist() async {
-    await ref
-        .read(challengeRepositoryProvider)
-        .saveChallengeData(state.config, state.entriesByAmount.values);
+  /// Reloads state from SharedPreferences for the current active account.
+  void reloadFromActiveAccount() {
+    final repo = ref.read(challengeRepositoryProvider);
+    final accountId = repo.loadActiveAccount()?.accountId;
+    final loaded = repo.loadChallengeData(accountId: accountId);
+    if (loaded == null) {
+      state = ChallengeState(
+        config: ChallengeConfig(startDate: DateTime.now()),
+        entriesByAmount: const {},
+      );
+    } else {
+      state = ChallengeState(
+        config: loaded.config,
+        entriesByAmount: {
+          for (final entry in loaded.entries) entry.amount: entry,
+        },
+      );
+    }
   }
 
-  /// Marks one or more pending tiles as saved.
-  /// Duplicate amounts or out-of-range amounts are ignored.
-  /// Returns the list of newly added entries so callers can offer Undo.
+  Future<void> _persist({bool triggerSync = true}) async {
+    await ref.read(challengeRepositoryProvider).saveChallengeData(
+          state.config,
+          state.entriesByAmount.values,
+          accountId: _activeAccountId,
+        );
+    if (triggerSync) {
+      ref.read(onChallengeLocalChangeProvider)?.call();
+    }
+  }
+
   Future<List<SavingEntry>> markTiles(
     Iterable<int> amounts, {
     required DateTime savedAt,
@@ -158,7 +185,7 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
 
     for (final amount in amounts) {
       if (amount < 1 || amount > state.config.maxAmount) continue;
-      if (updated.containsKey(amount)) continue; // Never count twice.
+      if (updated.containsKey(amount)) continue;
 
       final entry = SavingEntry(
         amount: amount,
@@ -177,7 +204,6 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     return added;
   }
 
-  /// Updates an existing entry's date, note, and/or payment place.
   Future<void> updateEntry(
     int amount, {
     required DateTime savedAt,
@@ -199,8 +225,6 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     await _persist();
   }
 
-  /// Removes one or more entries (used by Undo or Delete).
-  /// Returns the removed entries so callers can restore them if needed.
   Future<List<SavingEntry>> unmarkTiles(Iterable<int> amounts) async {
     final updated = Map<int, SavingEntry>.from(state.entriesByAmount);
     final removed = <SavingEntry>[];
@@ -217,7 +241,6 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     return removed;
   }
 
-  /// Restores previously removed entries (used by Undo after delete).
   Future<void> restoreEntries(Iterable<SavingEntry> entries) async {
     final updated = Map<int, SavingEntry>.from(state.entriesByAmount);
     for (final entry in entries) {
@@ -229,8 +252,6 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     await _persist();
   }
 
-  /// Updates startDate and/or maxAmount while preserving goal details.
-  /// Any done tiles above [maxAmount] are removed (UI must confirm first).
   Future<void> updateConfig({
     required DateTime startDate,
     required int maxAmount,
@@ -246,7 +267,6 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     await _persist();
   }
 
-  /// Updates goal name, optional custom goal amount, and optional photo file name.
   Future<void> updateGoal({
     String? goalName,
     int? goalAmount,
@@ -260,7 +280,8 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
       goalName: cleanName,
       clearGoalName: cleanName == null,
       goalAmount: goalAmount,
-      clearGoalAmount: clearGoalAmount || (goalAmount != null && goalAmount <= 0),
+      clearGoalAmount:
+          clearGoalAmount || (goalAmount != null && goalAmount <= 0),
       goalPhotoFileName: goalPhotoFileName,
       clearGoalPhoto: clearGoalPhoto,
     );
@@ -268,9 +289,10 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     await _persist();
   }
 
-  /// Replaces current state with validated backup data.
-  Future<void> importBackup(ChallengeData data) async {
-    // Keep existing local photo only if it wasn't cleared; backups don't carry photo files.
+  Future<void> importBackup(
+    ChallengeData data, {
+    bool triggerSync = true,
+  }) async {
     final oldPhoto = state.config.goalPhotoFileName;
     if (oldPhoto != null && data.config.goalPhotoFileName == null) {
       await GoalPhotoService.deletePhoto(oldPhoto);
@@ -281,17 +303,19 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
         for (final entry in data.entries) entry.amount: entry,
       },
     );
-    await _persist();
+    await _persist(triggerSync: triggerSync);
   }
 
-  /// Resets all entries, start date, goal name, goal amount, and deletes any saved goal photo.
   Future<void> resetAll() async {
     await GoalPhotoService.deletePhoto(state.config.goalPhotoFileName);
     state = ChallengeState(
       config: ChallengeConfig(startDate: DateTime.now()),
       entriesByAmount: const {},
     );
-    await ref.read(challengeRepositoryProvider).clearChallengeData();
+    await ref
+        .read(challengeRepositoryProvider)
+        .clearChallengeData(accountId: _activeAccountId);
+    ref.read(onChallengeLocalChangeProvider)?.call();
   }
 }
 

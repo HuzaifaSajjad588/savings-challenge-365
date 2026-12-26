@@ -7,6 +7,8 @@ import 'package:savings_challenge/core/utils/tile_matcher.dart';
 import 'package:savings_challenge/data/models/challenge_config.dart';
 import 'package:savings_challenge/data/models/saving_entry.dart';
 import 'package:savings_challenge/data/providers/challenge_provider.dart';
+import 'package:savings_challenge/data/providers/sync_provider.dart';
+import 'package:savings_challenge/data/repositories/challenge_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -341,6 +343,100 @@ void main() {
       expect(parsed.config.goalName, 'Bike');
       expect(parsed.config.goalAmount, 25000);
       expect(parsed.config.goalPhotoFileName, isNull); // Not exported
+    });
+  });
+
+  group('Multi-account local isolation & offline sync state', () {
+    test('Guest and Google accounts stay strictly isolated', () async {
+      final container = await createContainer();
+      addTearDown(container.dispose);
+
+      final repo = container.read(challengeRepositoryProvider);
+      final notifier = container.read(challengeProvider.notifier);
+
+      // Save as guest
+      await notifier.markTiles([50], savedAt: DateTime(2026, 3, 1));
+      expect(container.read(challengeProvider).totalSaved, 50);
+
+      // Switch to Google account u1 (empty)
+      await repo.saveActiveAccount(
+        const ActiveGoogleAccount(accountId: 'u1', email: 'u1@example.com'),
+      );
+      notifier.reloadFromActiveAccount();
+      expect(container.read(challengeProvider).totalSaved, 0);
+
+      // Save Rs 300 in u1
+      await notifier.markTiles([300], savedAt: DateTime(2026, 3, 2));
+      expect(container.read(challengeProvider).totalSaved, 300);
+
+      // Sign out keeping local u1 data -> back to guest (still Rs 50)
+      await container
+          .read(syncProvider.notifier)
+          .signOut(removeLocalAccountData: false);
+      expect(container.read(challengeProvider).totalSaved, 50);
+      expect(repo.loadChallengeData(accountId: 'u1')?.entries.single.amount, 300);
+
+      // Switch to u1, then sign out WITH removeLocalAccountData: true
+      await repo.saveActiveAccount(
+        const ActiveGoogleAccount(accountId: 'u1', email: 'u1@example.com'),
+      );
+      notifier.reloadFromActiveAccount();
+      container.invalidate(syncProvider);
+      await container
+          .read(syncProvider.notifier)
+          .signOut(removeLocalAccountData: true);
+      expect(repo.loadChallengeData(accountId: 'u1'), isNull);
+      expect(container.read(challengeProvider).totalSaved, 50);
+    });
+
+    test('Signed-in user opens app offline and saves offline with pendingSync',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'active_google_account_v1': jsonEncode({
+          'accountId': 'u2',
+          'email': 'u2@example.com',
+        }),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          onChallengeLocalChangeProvider.overrideWith(
+            (ref) => () => ref.read(syncProvider.notifier).onLocalDataChanged(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Signed-in state loads immediately offline
+      final sync = container.read(syncProvider);
+      expect(sync.isSignedIn, isTrue);
+      expect(sync.needsReconnect, isTrue);
+
+      // Saving offline works and flags pendingSync
+      await container
+          .read(challengeProvider.notifier)
+          .markTiles([120], savedAt: DateTime(2026, 4, 1));
+      expect(container.read(challengeProvider).totalSaved, 120);
+      expect(container.read(syncProvider).pendingSync, isTrue);
+    });
+
+    test('ChallengeRepository.areEquivalent detects differences for conflict check',
+        () {
+      final a = ChallengeData(
+        config: ChallengeConfig(startDate: DateTime(2026, 1, 1)),
+        entries: [SavingEntry(amount: 10, savedAt: DateTime(2026, 1, 1, 12))],
+      );
+      final bSame = ChallengeData(
+        config: ChallengeConfig(startDate: DateTime(2026, 1, 1)),
+        entries: [SavingEntry(amount: 10, savedAt: DateTime(2026, 1, 1, 12))],
+      );
+      final cDiff = ChallengeData(
+        config: ChallengeConfig(startDate: DateTime(2026, 1, 1)),
+        entries: [SavingEntry(amount: 20, savedAt: DateTime(2026, 1, 1, 12))],
+      );
+      expect(ChallengeRepository.areEquivalent(a, bSame), isTrue);
+      expect(ChallengeRepository.areEquivalent(a, cDiff), isFalse);
     });
   });
 }

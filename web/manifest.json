@@ -1,11 +1,11 @@
 {
-    "name": "savings_challenge",
-    "short_name": "savings_challenge",
+    "name": "TileSave 365",
+    "short_name": "TileSave 365",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF9F5",
+    "theme_color": "#D97757",
+    "description": "Calm, offline-first 365-day money saving challenge tracker.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

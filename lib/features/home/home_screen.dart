@@ -1,5 +1,5 @@
-import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/goal_photo_service.dart';
@@ -10,6 +10,7 @@ import '../../data/providers/challenge_provider.dart';
 import '../../widgets/animated_counter.dart';
 import '../../widgets/empty_state_view.dart';
 import '../../widgets/goal_edit_sheet.dart';
+import '../../widgets/goal_photo_preview.dart';
 import '../../widgets/have_amount_sheet.dart';
 import '../../widgets/saving_sheets.dart';
 import '../../widgets/section_card.dart';
@@ -362,30 +363,41 @@ class _GoalCard extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          FutureBuilder<File?>(
-            future: GoalPhotoService.resolvePhotoFile(goalPhotoFileName),
-            builder: (context, snapshot) {
-              final file = snapshot.data;
-              return Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: colors.secondarySurface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: colors.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: file != null
-                    ? Image.file(file, fit: BoxFit.cover)
-                    : Icon(
-                        Icons.flag_outlined,
-                        color: colors.accent,
-                        size: 22,
-                      ),
-              );
-            },
-          ),
-          const SizedBox(width: 14),
+          if (!kIsWeb) ...[
+            FutureBuilder<String?>(
+              future: GoalPhotoService.resolvePhotoPath(goalPhotoFileName),
+              builder: (context, snapshot) {
+                return Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: colors.secondarySurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: GoalPhotoPreview(
+                    photoPath: snapshot.data,
+                    fallbackIcon: Icons.flag_outlined,
+                    iconColor: colors.accent,
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 14),
+          ] else ...[
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: colors.secondarySurface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.border),
+              ),
+              child: Icon(Icons.flag_outlined, color: colors.accent, size: 20),
+            ),
+            const SizedBox(width: 14),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

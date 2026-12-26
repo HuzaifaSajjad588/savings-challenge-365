@@ -1,0 +1,1 @@
+void openRelativePage(String relativePath) {}

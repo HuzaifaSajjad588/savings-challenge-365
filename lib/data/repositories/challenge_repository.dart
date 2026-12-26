@@ -16,19 +16,118 @@ class ChallengeData {
   final List<SavingEntry> entries;
 }
 
-/// Handles offline JSON persistence in SharedPreferences and safe backup import/export.
+class ActiveGoogleAccount {
+  const ActiveGoogleAccount({
+    required this.accountId,
+    required this.email,
+  });
+
+  final String accountId;
+  final String email;
+
+  Map<String, dynamic> toJson() => {
+        'accountId': accountId,
+        'email': email,
+      };
+
+  factory ActiveGoogleAccount.fromJson(Map<String, dynamic> json) {
+    return ActiveGoogleAccount(
+      accountId: json['accountId'] as String,
+      email: json['email'] as String,
+    );
+  }
+}
+
+/// Handles offline JSON persistence in SharedPreferences (scoped per account)
+/// and safe backup import/export.
 class ChallengeRepository {
   ChallengeRepository(this._prefs);
 
   final SharedPreferences _prefs;
 
-  static const String _challengeKey = 'savings_challenge_data_v1';
+  static const String _guestChallengeKey = 'savings_challenge_data_v1';
   static const String _settingsKey = 'savings_challenge_settings_v1';
+  static const String _activeAccountKey = 'active_google_account_v1';
 
-  /// Loads challenge config and entries. Returns null if empty or corrupted
-  /// so corrupted data never crashes the app.
-  ChallengeData? loadChallengeData() {
-    final raw = _prefs.getString(_challengeKey);
+  static String _dataKeyFor(String? accountId) {
+    if (accountId == null || accountId.isEmpty) return _guestChallengeKey;
+    return '${_guestChallengeKey}_google_$accountId';
+  }
+
+  static String _syncEnabledKey(String accountId) =>
+      'sync_enabled_v1_$accountId';
+  static String _lastSyncAtKey(String accountId) =>
+      'last_sync_at_v1_$accountId';
+  static String _lastRemoteModKey(String accountId) =>
+      'last_remote_mod_v1_$accountId';
+  static String _pendingSyncKey(String accountId) =>
+      'pending_sync_v1_$accountId';
+
+  ActiveGoogleAccount? loadActiveAccount() {
+    final raw = _prefs.getString(_activeAccountKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic> &&
+          decoded['accountId'] is String &&
+          decoded['email'] is String) {
+        return ActiveGoogleAccount.fromJson(decoded);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> saveActiveAccount(ActiveGoogleAccount? account) async {
+    if (account == null) {
+      await _prefs.remove(_activeAccountKey);
+    } else {
+      await _prefs.setString(_activeAccountKey, jsonEncode(account.toJson()));
+    }
+  }
+
+  bool isSyncEnabled(String accountId) =>
+      _prefs.getBool(_syncEnabledKey(accountId)) ?? true;
+
+  Future<void> setSyncEnabled(String accountId, bool enabled) async {
+    await _prefs.setBool(_syncEnabledKey(accountId), enabled);
+  }
+
+  DateTime? loadLastSyncAt(String accountId) {
+    final raw = _prefs.getString(_lastSyncAtKey(accountId));
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  Future<void> saveLastSyncAt(String accountId, DateTime? dt) async {
+    if (dt == null) {
+      await _prefs.remove(_lastSyncAtKey(accountId));
+    } else {
+      await _prefs.setString(_lastSyncAtKey(accountId), dt.toIso8601String());
+    }
+  }
+
+  String? loadLastRemoteModified(String accountId) =>
+      _prefs.getString(_lastRemoteModKey(accountId));
+
+  Future<void> saveLastRemoteModified(String accountId, String? modTime) async {
+    if (modTime == null || modTime.isEmpty) {
+      await _prefs.remove(_lastRemoteModKey(accountId));
+    } else {
+      await _prefs.setString(_lastRemoteModKey(accountId), modTime);
+    }
+  }
+
+  bool isPendingSync(String accountId) =>
+      _prefs.getBool(_pendingSyncKey(accountId)) ?? false;
+
+  Future<void> setPendingSync(String accountId, bool pending) async {
+    await _prefs.setBool(_pendingSyncKey(accountId), pending);
+  }
+
+  /// Loads challenge config and entries for [accountId] (null = guest).
+  /// Returns null if empty or corrupted so corrupted data never crashes the app.
+  ChallengeData? loadChallengeData({String? accountId}) {
+    final raw = _prefs.getString(_dataKeyFor(accountId));
     if (raw == null || raw.isEmpty) return null;
 
     try {
@@ -40,18 +139,28 @@ class ChallengeRepository {
 
   Future<void> saveChallengeData(
     ChallengeConfig config,
-    Iterable<SavingEntry> entries,
-  ) async {
+    Iterable<SavingEntry> entries, {
+    String? accountId,
+  }) async {
     final payload = {
-      'version': 1,
+      'version': 2,
       'config': config.toJson(),
       'entries': entries.map((e) => e.toJson()).toList(),
     };
-    await _prefs.setString(_challengeKey, jsonEncode(payload));
+    await _prefs.setString(_dataKeyFor(accountId), jsonEncode(payload));
   }
 
-  Future<void> clearChallengeData() async {
-    await _prefs.remove(_challengeKey);
+  Future<void> clearChallengeData({String? accountId}) async {
+    await _prefs.remove(_dataKeyFor(accountId));
+  }
+
+  /// Removes all local data and sync metadata for a Google account on this device.
+  Future<void> removeAccountLocalData(String accountId) async {
+    await _prefs.remove(_dataKeyFor(accountId));
+    await _prefs.remove(_syncEnabledKey(accountId));
+    await _prefs.remove(_lastSyncAtKey(accountId));
+    await _prefs.remove(_lastRemoteModKey(accountId));
+    await _prefs.remove(_pendingSyncKey(accountId));
   }
 
   AppSettings loadSettings() {
@@ -72,15 +181,16 @@ class ChallengeRepository {
     await _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
   }
 
-  /// Creates a pretty-printed JSON string suitable for saving/sharing as backup.
+  /// Creates a pretty-printed JSON string suitable for backup or Drive sync.
   String exportBackupJson(
     ChallengeConfig config,
-    Iterable<SavingEntry> entries,
-  ) {
+    Iterable<SavingEntry> entries, {
+    bool includeExportedAt = true,
+  }) {
     final payload = {
       'app': 'savings_challenge',
       'version': 2,
-      'exportedAt': DateTime.now().toIso8601String(),
+      if (includeExportedAt) 'exportedAt': DateTime.now().toIso8601String(),
       'config': config.toJson(includePhotoFileName: false),
       'entries': entries.map((e) => e.toJson()).toList(),
     };
@@ -91,6 +201,25 @@ class ChallengeRepository {
   /// Throws [FormatException] with a user-friendly message if invalid.
   ChallengeData parseBackupJson(String rawJson, {DateTime? now}) {
     return _decodeChallengePayload(rawJson, rejectFutureDates: true, now: now);
+  }
+
+  /// Compares two ChallengeData snapshots ignoring entry order and exportedAt.
+  static bool areEquivalent(ChallengeData a, ChallengeData b) {
+    if (a.config.startDate != b.config.startDate) return false;
+    if (a.config.maxAmount != b.config.maxAmount) return false;
+    if ((a.config.goalName ?? '') != (b.config.goalName ?? '')) return false;
+    if ((a.config.goalAmount ?? 0) != (b.config.goalAmount ?? 0)) return false;
+    if (a.entries.length != b.entries.length) return false;
+
+    final mapA = {for (final e in a.entries) e.amount: e};
+    for (final eb in b.entries) {
+      final ea = mapA[eb.amount];
+      if (ea == null) return false;
+      if (ea.savedAt != eb.savedAt) return false;
+      if ((ea.note ?? '') != (eb.note ?? '')) return false;
+      if (ea.paymentPlace != eb.paymentPlace) return false;
+    }
+    return true;
   }
 
   ChallengeData _decodeChallengePayload(

@@ -1,5 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/formatters.dart';
+import '../../data/providers/sync_provider.dart';
 import '../calendar/calendar_screen.dart';
 import '../home/home_screen.dart';
 import '../settings/settings_screen.dart';
@@ -7,18 +10,19 @@ import '../tiles/tiles_screen.dart';
 import '../trends/trends_screen.dart';
 
 /// Main bottom-navigation shell hosting the 5 app sections.
-class AppShell extends StatefulWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> {
   int _currentIndex = 0;
+  bool _showingConflictDialog = false;
 
   static const _titles = [
-    '365 Challenge',
+    'TileSave 365',
     'Saving Tiles',
     'Calendar',
     'Trends',
@@ -29,9 +33,59 @@ class _AppShellState extends State<AppShell> {
     setState(() => _currentIndex = index);
   }
 
+  Future<void> _showConflictDialog(SyncConflict conflict) async {
+    if (_showingConflictDialog || !mounted) return;
+    _showingConflictDialog = true;
+
+    final localTotal =
+        conflict.localData.entries.fold<int>(0, (s, e) => s + e.amount);
+    final remoteTotal =
+        conflict.remoteData.entries.fold<int>(0, (s, e) => s + e.amount);
+
+    final choice = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sync conflict'),
+        content: Text(
+          '${conflict.reason}\n\n'
+          '• This device: ${conflict.localData.entries.length} tiles (${AppFormatters.formatRupees(localTotal)})\n'
+          '• Google Drive: ${conflict.remoteData.entries.length} tiles (${AppFormatters.formatRupees(remoteTotal)})\n\n'
+          'Which version do you want to keep?',
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep Drive'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Keep Local'),
+          ),
+        ],
+      ),
+    );
+
+    _showingConflictDialog = false;
+    if (choice != null) {
+      await ref.read(syncProvider.notifier).resolveConflict(keepLocal: choice);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+
+    ref.listen<SyncConflict?>(
+      syncProvider.select((s) => s.conflict),
+      (_, next) {
+        if (next != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _showConflictDialog(next);
+          });
+        }
+      },
+    );
 
     final screens = <Widget>[
       HomeScreen(onOpenTiles: () => _goToTab(1)),
