@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:savings_challenge/core/utils/challenge_merge.dart';
 import 'package:savings_challenge/core/utils/date_utils.dart';
 import 'package:savings_challenge/core/utils/formatters.dart';
 import 'package:savings_challenge/core/utils/tile_matcher.dart';
@@ -437,6 +438,80 @@ void main() {
       );
       expect(ChallengeRepository.areEquivalent(a, bSame), isTrue);
       expect(ChallengeRepository.areEquivalent(a, cDiff), isFalse);
+    });
+  });
+
+  group('Per-tile updatedAt & tombstone merge engine', () {
+    test('Two devices editing different tiles offline merge both tiles', () {
+      final t0 = DateTime.utc(2026, 1, 1);
+      final t1 = DateTime.utc(2026, 1, 2, 10);
+      final t2 = DateTime.utc(2026, 1, 2, 11);
+
+      final local = ChallengeData(
+        config: ChallengeConfig(
+          startDate: t0,
+          goalName: 'Laptop',
+          goalUpdatedAt: t1,
+        ),
+        entries: [
+          SavingEntry(amount: 100, savedAt: t1, updatedAt: t1),
+        ],
+      );
+      final remote = ChallengeData(
+        config: ChallengeConfig(
+          startDate: t0,
+          goalName: 'New Laptop',
+          goalUpdatedAt: t2,
+        ),
+        entries: [
+          SavingEntry(amount: 200, savedAt: t2, updatedAt: t2),
+        ],
+      );
+
+      final outcome = ChallengeMerge.merge(local: local, remote: remote);
+      expect(outcome.needsUserChoice, isFalse);
+      expect(outcome.merged.entries.map((e) => e.amount).toList(), [100, 200]);
+      expect(outcome.merged.config.goalName, 'New Laptop');
+    });
+
+    test('Undone tile tombstone prevents undone tile from coming back', () {
+      final t0 = DateTime.utc(2026, 1, 1);
+      final tSave = DateTime.utc(2026, 1, 2, 10);
+      final tUndo = DateTime.utc(2026, 1, 2, 12);
+
+      // Device A undid Rs 50 at 12:00
+      final local = ChallengeData(
+        config: ChallengeConfig(startDate: t0),
+        entries: const [],
+        deletedEntries: [DeletedTile(amount: 50, deletedAt: tUndo)],
+      );
+
+      // Device B still had Rs 50 saved at 10:00
+      final remote = ChallengeData(
+        config: ChallengeConfig(startDate: t0),
+        entries: [
+          SavingEntry(amount: 50, savedAt: tSave, updatedAt: tSave),
+        ],
+      );
+
+      final outcome = ChallengeMerge.merge(local: local, remote: remote);
+      expect(outcome.needsUserChoice, isFalse);
+      expect(outcome.merged.entries, isEmpty);
+      expect(outcome.merged.deletedEntries.single.amount, 50);
+    });
+
+    test('Reset all creates tombstones so old remote tiles stay deleted',
+        () async {
+      final container = await createContainer();
+      addTearDown(container.dispose);
+
+      final notifier = container.read(challengeProvider.notifier);
+      await notifier.markTiles([10, 20], savedAt: DateTime(2026, 1, 1));
+      await notifier.resetAll();
+
+      final local = container.read(challengeProvider).toChallengeData();
+      expect(local.entries, isEmpty);
+      expect(local.deletedEntries.map((d) => d.amount).toSet(), {10, 20});
     });
   });
 }

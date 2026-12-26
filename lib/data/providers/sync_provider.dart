@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/google_drive_sync_service.dart';
+import '../../core/utils/challenge_merge.dart';
 import '../repositories/challenge_repository.dart';
 import 'challenge_provider.dart';
 
-/// Represents a conflict between local account data and Google Drive data.
+/// Represents an unresolvable conflict between local account data and Google Drive data.
 class SyncConflict {
   const SyncConflict({
     required this.localData,
@@ -83,14 +85,18 @@ class SyncState {
   }
 }
 
-/// Manages optional Google Drive appDataFolder sync for web users.
-/// Tested directly with an injectable [GoogleDriveSyncService] or default instance.
+/// Manages cross-platform Google Drive appDataFolder sync with per-tile merging.
 class SyncNotifier extends Notifier<SyncState> {
   GoogleDriveSyncService get _drive => GoogleDriveSyncService.instance;
   ChallengeRepository get _repo => ref.read(challengeRepositoryProvider);
 
+  Timer? _debounceTimer;
+
   @override
   SyncState build() {
+    ref.onDispose(() {
+      _debounceTimer?.cancel();
+    });
     final account = _repo.loadActiveAccount();
     if (account == null) {
       return const SyncState();
@@ -99,13 +105,14 @@ class SyncNotifier extends Notifier<SyncState> {
       account: account,
       syncEnabled: _repo.isSyncEnabled(account.accountId),
       pendingSync: _repo.isPendingSync(account.accountId),
-      needsReconnect: true, // Token is in-memory only; user can work offline or tap Reconnect.
+      needsReconnect: true,
       lastSyncAt: _repo.loadLastSyncAt(account.accountId),
       lastRemoteModified: _repo.loadLastRemoteModified(account.accountId),
     );
   }
 
-  /// Called automatically after any local mutation (mark, edit, undo, reset, goal/config).
+  /// Called after any local mutation (mark, edit, undo, reset, goal/config).
+  /// Saves locally first, then schedules a 3-second debounced background sync.
   Future<void> onLocalDataChanged() async {
     final account = state.account;
     if (account == null || !state.syncEnabled) return;
@@ -117,15 +124,33 @@ class SyncNotifier extends Notifier<SyncState> {
     );
     await _repo.setPendingSync(account.accountId, true);
 
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(seconds: 3), () {
+      tryAutoSync();
+    });
+  }
+
+  /// Attempts silent token refresh (Android/Desktop) and syncs if enabled.
+  /// Safe to call on app open, resume, connectivity restore, and periodic ticks.
+  Future<void> tryAutoSync() async {
+    final account = state.account;
+    if (account == null || !state.syncEnabled || state.isSyncing) return;
+
     if (!state.hasLiveToken) {
-      return;
+      final refreshed = await _drive.trySilentRefresh(account.accountId);
+      if (refreshed == null) {
+        state = state.copyWith(needsReconnect: true);
+        return;
+      }
+      state = state.copyWith(
+        accessToken: refreshed.accessToken,
+        needsReconnect: false,
+      );
     }
 
     await uploadWithPreCheck();
   }
 
-  /// Signs in with Google, checks guest data migration, and optionally syncs with Drive.
-  /// Returns `true` if sign-in completed, `false` if cancelled/failed.
   Future<bool> signInAndSync({
     required Future<bool?> Function(String email, int guestEntryCount)
         askMoveGuestData,
@@ -148,12 +173,10 @@ class SyncNotifier extends Notifier<SyncState> {
       final accountLocalHasEntries =
           accountLocal != null && accountLocal.entries.isNotEmpty;
 
-      // Ask before moving guest data into an empty Google account.
       if (guestHasEntries && !accountLocalHasEntries) {
         final move =
             await askMoveGuestData(info.email, guestData.entries.length);
         if (move == null) {
-          // User cancelled sign-in.
           state = state.copyWith(isSyncing: false);
           return false;
         }
@@ -161,6 +184,7 @@ class SyncNotifier extends Notifier<SyncState> {
           await _repo.saveChallengeData(
             guestData.config,
             guestData.entries,
+            deletedEntries: guestData.deletedEntries,
             accountId: info.accountId,
           );
           await _repo.clearChallengeData(accountId: null);
@@ -184,7 +208,7 @@ class SyncNotifier extends Notifier<SyncState> {
       );
 
       if (enableSyncImmediately) {
-        await _reconcileAfterConnect(remote);
+        await _reconcileWithRemote(remote);
       }
       return true;
     } on DriveSyncException catch (e) {
@@ -203,14 +227,14 @@ class SyncNotifier extends Notifier<SyncState> {
     }
   }
 
-  /// Re-authorizes an expired GIS token without leaving the active account.
   Future<void> reconnect() async {
     final account = state.account;
     if (account == null) return;
 
     state = state.copyWith(isSyncing: true, clearError: true);
     try {
-      final info = await _drive.signIn(hintEmail: account.email);
+      final refreshed = await _drive.trySilentRefresh(account.accountId);
+      final info = refreshed ?? await _drive.signIn(hintEmail: account.email);
       if (info.accountId != account.accountId) {
         state = state.copyWith(
           isSyncing: false,
@@ -238,16 +262,20 @@ class SyncNotifier extends Notifier<SyncState> {
     }
   }
 
-  Future<void> _reconcileAfterConnect(DriveFileContent? remote) async {
+  Future<void> _reconcileWithRemote(DriveFileContent? remote) async {
     final account = state.account;
-    if (account == null) return;
+    final token = state.accessToken;
+    if (account == null || token == null) return;
 
-    final local = _repo.loadChallengeData(accountId: account.accountId);
-    final localHasEntries = local != null && local.entries.isNotEmpty;
+    final local = ref.read(challengeProvider).toChallengeData();
+    final localHasData =
+        local.entries.isNotEmpty || local.deletedEntries.isNotEmpty;
 
     if (remote == null) {
-      if (localHasEntries) {
-        await uploadWithPreCheck();
+      if (localHasData) {
+        await _uploadData(local, existingFileId: null);
+      } else {
+        await _markSynced(account.accountId, '');
       }
       return;
     }
@@ -257,13 +285,14 @@ class SyncNotifier extends Notifier<SyncState> {
       remoteData = _repo.parseBackupJson(remote.jsonBody);
     } catch (_) {
       state = state.copyWith(
+        isSyncing: false,
         errorMessage: 'Drive backup file is corrupted and was not loaded.',
       );
       return;
     }
 
-    if (!localHasEntries) {
-      await _applyRemoteData(remoteData, remote.metadata.modifiedTime);
+    if (!localHasData) {
+      await _applyMergedLocal(remoteData, remote.metadata.modifiedTime);
       return;
     }
 
@@ -272,20 +301,38 @@ class SyncNotifier extends Notifier<SyncState> {
       return;
     }
 
-    // Both local and Drive have different data -> never silently overwrite.
-    state = state.copyWith(
-      conflict: SyncConflict(
-        localData: local,
-        remoteData: remoteData,
-        remoteFileId: remote.metadata.fileId,
-        remoteModifiedTime: remote.metadata.modifiedTime,
-        reason:
-            'Your local data on this device differs from your Google Drive backup.',
-      ),
-    );
+    // Per-tile updatedAt + tombstone merge
+    final outcome = ChallengeMerge.merge(local: local, remote: remoteData);
+    if (outcome.needsUserChoice) {
+      state = state.copyWith(
+        isSyncing: false,
+        conflict: SyncConflict(
+          localData: local,
+          remoteData: remoteData,
+          remoteFileId: remote.metadata.fileId,
+          remoteModifiedTime: remote.metadata.modifiedTime,
+          reason: outcome.conflictReason ??
+              'Local data differs from Google Drive and could not auto-merge.',
+        ),
+      );
+      return;
+    }
+
+    final merged = outcome.merged;
+    if (!ChallengeRepository.areEquivalent(local, merged)) {
+      await ref
+          .read(challengeProvider.notifier)
+          .importBackup(merged, triggerSync: false);
+    }
+
+    if (!ChallengeRepository.areEquivalent(remoteData, merged)) {
+      await _uploadData(merged, existingFileId: remote.metadata.fileId);
+    } else {
+      await _markSynced(account.accountId, remote.metadata.modifiedTime);
+    }
   }
 
-  /// Checks Drive modifiedTime before every upload so a second device is never silently overwritten.
+  /// Re-reads the remote file before every upload and merges per-tile.
   Future<void> uploadWithPreCheck() async {
     final account = state.account;
     final token = state.accessToken;
@@ -293,71 +340,8 @@ class SyncNotifier extends Notifier<SyncState> {
 
     state = state.copyWith(isSyncing: true, clearError: true);
     try {
-      final remoteMeta = await _drive.findBackupFile(token);
-      final knownRemoteMod = state.lastRemoteModified;
-
-      // If Drive has a file and its modifiedTime changed since our last sync -> conflict check!
-      if (remoteMeta != null &&
-          knownRemoteMod != null &&
-          remoteMeta.modifiedTime != knownRemoteMod) {
-        final remoteContent = await _drive.downloadBackupFile(token);
-        if (remoteContent != null) {
-          final remoteData = _repo.parseBackupJson(remoteContent.jsonBody);
-          final localData = ref.read(challengeProvider).toChallengeData();
-          if (!ChallengeRepository.areEquivalent(localData, remoteData)) {
-            state = state.copyWith(
-              isSyncing: false,
-              conflict: SyncConflict(
-                localData: localData,
-                remoteData: remoteData,
-                remoteFileId: remoteMeta.fileId,
-                remoteModifiedTime: remoteMeta.modifiedTime,
-                reason:
-                    'Google Drive was updated by another device since your last sync.',
-              ),
-            );
-            return;
-          }
-        }
-      }
-
-      // If we had never synced before (knownRemoteMod == null) but Drive already has a file:
-      if (remoteMeta != null && knownRemoteMod == null) {
-        final remoteContent = await _drive.downloadBackupFile(token);
-        if (remoteContent != null) {
-          final remoteData = _repo.parseBackupJson(remoteContent.jsonBody);
-          final localData = ref.read(challengeProvider).toChallengeData();
-          if (!ChallengeRepository.areEquivalent(localData, remoteData)) {
-            state = state.copyWith(
-              isSyncing: false,
-              conflict: SyncConflict(
-                localData: localData,
-                remoteData: remoteData,
-                remoteFileId: remoteMeta.fileId,
-                remoteModifiedTime: remoteMeta.modifiedTime,
-                reason:
-                    'A backup already exists on Google Drive that differs from this device.',
-              ),
-            );
-            return;
-          }
-        }
-      }
-
-      final current = ref.read(challengeProvider);
-      final jsonStr = _repo.exportBackupJson(
-        current.config,
-        current.entriesByAmount.values,
-        includeExportedAt: false,
-      );
-
-      final uploadedMeta = await _drive.uploadBackupFile(
-        token,
-        existingFileId: remoteMeta?.fileId,
-        jsonContent: jsonStr,
-      );
-
-      await _markSynced(account.accountId, uploadedMeta.modifiedTime);
+      final remote = await _drive.downloadBackupFile(token);
+      await _reconcileWithRemote(remote);
     } on DriveSyncException catch (e) {
       state = state.copyWith(
         isSyncing: false,
@@ -372,6 +356,30 @@ class SyncNotifier extends Notifier<SyncState> {
     }
   }
 
+  Future<void> _uploadData(
+    ChallengeData data, {
+    required String? existingFileId,
+  }) async {
+    final account = state.account;
+    final token = state.accessToken;
+    if (account == null || token == null) return;
+
+    final jsonStr = _repo.exportBackupJson(
+      data.config,
+      data.entries,
+      deletedEntries: data.deletedEntries,
+      includeExportedAt: false,
+    );
+
+    final uploadedMeta = await _drive.uploadBackupFile(
+      token,
+      existingFileId: existingFileId,
+      jsonContent: jsonStr,
+    );
+
+    await _markSynced(account.accountId, uploadedMeta.modifiedTime);
+  }
+
   Future<void> syncNow() async {
     if (!state.hasLiveToken) {
       await reconnect();
@@ -379,6 +387,7 @@ class SyncNotifier extends Notifier<SyncState> {
     }
     if (!state.syncEnabled) {
       await setSyncEnabled(true);
+      return;
     }
     await uploadWithPreCheck();
   }
@@ -388,23 +397,8 @@ class SyncNotifier extends Notifier<SyncState> {
     if (account == null) return;
     await _repo.setSyncEnabled(account.accountId, enabled);
     state = state.copyWith(syncEnabled: enabled, clearError: true);
-    if (enabled && state.hasLiveToken) {
-      state = state.copyWith(isSyncing: true, clearError: true);
-      try {
-        final remote = await _drive.downloadBackupFile(state.accessToken!);
-        await _reconcileAfterConnect(remote);
-      } on DriveSyncException catch (e) {
-        state = state.copyWith(
-          isSyncing: false,
-          needsReconnect: e.needsReconnect,
-          errorMessage: e.message,
-        );
-      } catch (e) {
-        state = state.copyWith(
-          isSyncing: false,
-          errorMessage: 'Sync failed: $e',
-        );
-      }
+    if (enabled) {
+      await tryAutoSync();
     }
   }
 
@@ -426,17 +420,10 @@ class SyncNotifier extends Notifier<SyncState> {
         return;
       }
       try {
-        final jsonStr = _repo.exportBackupJson(
-          conflict.localData.config,
-          conflict.localData.entries,
-          includeExportedAt: false,
-        );
-        final meta = await _drive.uploadBackupFile(
-          token,
+        await _uploadData(
+          conflict.localData,
           existingFileId: conflict.remoteFileId,
-          jsonContent: jsonStr,
         );
-        await _markSynced(account.accountId, meta.modifiedTime);
       } on DriveSyncException catch (e) {
         state = state.copyWith(
           isSyncing: false,
@@ -445,11 +432,11 @@ class SyncNotifier extends Notifier<SyncState> {
         );
       }
     } else {
-      await _applyRemoteData(conflict.remoteData, conflict.remoteModifiedTime);
+      await _applyMergedLocal(conflict.remoteData, conflict.remoteModifiedTime);
     }
   }
 
-  Future<void> _applyRemoteData(
+  Future<void> _applyMergedLocal(
     ChallengeData remoteData,
     String remoteModifiedTime,
   ) async {
@@ -477,20 +464,23 @@ class SyncNotifier extends Notifier<SyncState> {
     );
   }
 
-  /// Signs out back to guest mode. Optionally removes this account's local data.
   Future<void> signOut({
     required bool removeLocalAccountData,
     bool revokeGoogleAccess = false,
   }) async {
+    _debounceTimer?.cancel();
     final account = state.account;
     final token = state.accessToken;
 
-    if (revokeGoogleAccess && token != null && token.isNotEmpty) {
-      await _drive.revokeToken(token);
-    }
-
-    if (account != null && removeLocalAccountData) {
-      await _repo.removeAccountLocalData(account.accountId);
+    if (account != null) {
+      if (revokeGoogleAccess) {
+        await _drive.revokeToken(token ?? '', accountId: account.accountId);
+      } else {
+        await _drive.signOut(account.accountId);
+      }
+      if (removeLocalAccountData) {
+        await _repo.removeAccountLocalData(account.accountId);
+      }
     }
 
     await _repo.saveActiveAccount(null);
@@ -498,8 +488,6 @@ class SyncNotifier extends Notifier<SyncState> {
     ref.read(challengeProvider.notifier).reloadFromActiveAccount();
   }
 
-  /// Deletes the backup file from Drive appDataFolder and turns sync off
-  /// so local changes are not re-uploaded automatically.
   Future<void> deleteDriveData() async {
     final account = state.account;
     var token = state.accessToken;

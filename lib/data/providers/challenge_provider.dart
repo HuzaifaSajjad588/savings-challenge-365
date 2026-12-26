@@ -15,7 +15,7 @@ final challengeRepositoryProvider = Provider<ChallengeRepository>((ref) {
   return ChallengeRepository(ref.watch(sharedPreferencesProvider));
 });
 
-/// Optional callback hook invoked after local mutations so web Drive sync
+/// Optional callback hook invoked after local mutations so Drive sync
 /// can upload changes in the background without creating a circular dependency.
 final onChallengeLocalChangeProvider =
     Provider<void Function()?>((ref) => null);
@@ -26,10 +26,12 @@ class ChallengeState {
   const ChallengeState({
     required this.config,
     required this.entriesByAmount,
+    this.deletedByAmount = const {},
   });
 
   final ChallengeConfig config;
   final Map<int, SavingEntry> entriesByAmount;
+  final Map<int, DeletedTile> deletedByAmount;
 
   int get totalSaved =>
       entriesByAmount.values.fold(0, (sum, entry) => sum + entry.amount);
@@ -106,15 +108,18 @@ class ChallengeState {
   ChallengeData toChallengeData() => ChallengeData(
         config: config,
         entries: entriesByAmount.values.toList(),
+        deletedEntries: deletedByAmount.values.toList(),
       );
 
   ChallengeState copyWith({
     ChallengeConfig? config,
     Map<int, SavingEntry>? entriesByAmount,
+    Map<int, DeletedTile>? deletedByAmount,
   }) {
     return ChallengeState(
       config: config ?? this.config,
       entriesByAmount: entriesByAmount ?? this.entriesByAmount,
+      deletedByAmount: deletedByAmount ?? this.deletedByAmount,
     );
   }
 }
@@ -139,10 +144,12 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
       entriesByAmount: {
         for (final entry in loaded.entries) entry.amount: entry,
       },
+      deletedByAmount: {
+        for (final del in loaded.deletedEntries) del.amount: del,
+      },
     );
   }
 
-  /// Reloads state from SharedPreferences for the current active account.
   void reloadFromActiveAccount() {
     final repo = ref.read(challengeRepositoryProvider);
     final accountId = repo.loadActiveAccount()?.accountId;
@@ -158,6 +165,9 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
         entriesByAmount: {
           for (final entry in loaded.entries) entry.amount: entry,
         },
+        deletedByAmount: {
+          for (final del in loaded.deletedEntries) del.amount: del,
+        },
       );
     }
   }
@@ -166,6 +176,7 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     await ref.read(challengeRepositoryProvider).saveChallengeData(
           state.config,
           state.entriesByAmount.values,
+          deletedEntries: state.deletedByAmount.values,
           accountId: _activeAccountId,
         );
     if (triggerSync) {
@@ -180,8 +191,10 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     PaymentPlace paymentPlace = PaymentPlace.cash,
   }) async {
     final updated = Map<int, SavingEntry>.from(state.entriesByAmount);
+    final updatedDeleted = Map<int, DeletedTile>.from(state.deletedByAmount);
     final added = <SavingEntry>[];
     final cleanNote = note?.trim().isEmpty == true ? null : note?.trim();
+    final nowUtc = DateTime.now().toUtc();
 
     for (final amount in amounts) {
       if (amount < 1 || amount > state.config.maxAmount) continue;
@@ -192,14 +205,19 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
         savedAt: savedAt,
         note: cleanNote,
         paymentPlace: paymentPlace,
+        updatedAt: nowUtc,
       );
       updated[amount] = entry;
+      updatedDeleted.remove(amount);
       added.add(entry);
     }
 
     if (added.isEmpty) return const [];
 
-    state = state.copyWith(entriesByAmount: updated);
+    state = state.copyWith(
+      entriesByAmount: updated,
+      deletedByAmount: updatedDeleted,
+    );
     await _persist();
     return added;
   }
@@ -220,6 +238,7 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
       savedAt: savedAt,
       note: cleanNote,
       paymentPlace: paymentPlace ?? existing.paymentPlace,
+      updatedAt: DateTime.now().toUtc(),
     );
     state = state.copyWith(entriesByAmount: updated);
     await _persist();
@@ -227,28 +246,46 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
 
   Future<List<SavingEntry>> unmarkTiles(Iterable<int> amounts) async {
     final updated = Map<int, SavingEntry>.from(state.entriesByAmount);
+    final updatedDeleted = Map<int, DeletedTile>.from(state.deletedByAmount);
     final removed = <SavingEntry>[];
+    final nowUtc = DateTime.now().toUtc();
 
     for (final amount in amounts) {
       final entry = updated.remove(amount);
-      if (entry != null) removed.add(entry);
+      if (entry != null) {
+        removed.add(entry);
+        updatedDeleted[amount] = DeletedTile(amount: amount, deletedAt: nowUtc);
+      }
     }
 
     if (removed.isEmpty) return const [];
 
-    state = state.copyWith(entriesByAmount: updated);
+    state = state.copyWith(
+      entriesByAmount: updated,
+      deletedByAmount: updatedDeleted,
+    );
     await _persist();
     return removed;
   }
 
   Future<void> restoreEntries(Iterable<SavingEntry> entries) async {
     final updated = Map<int, SavingEntry>.from(state.entriesByAmount);
+    final updatedDeleted = Map<int, DeletedTile>.from(state.deletedByAmount);
+    final nowUtc = DateTime.now().toUtc();
+
     for (final entry in entries) {
       if (entry.amount >= 1 && entry.amount <= state.config.maxAmount) {
-        updated.putIfAbsent(entry.amount, () => entry);
+        updated.putIfAbsent(
+          entry.amount,
+          () => entry.copyWith(updatedAt: nowUtc),
+        );
+        updatedDeleted.remove(entry.amount);
       }
     }
-    state = state.copyWith(entriesByAmount: updated);
+    state = state.copyWith(
+      entriesByAmount: updated,
+      deletedByAmount: updatedDeleted,
+    );
     await _persist();
   }
 
@@ -256,14 +293,27 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
     required DateTime startDate,
     required int maxAmount,
   }) async {
+    final nowUtc = DateTime.now().toUtc();
     final nextConfig = state.config.copyWith(
       startDate: startDate,
       maxAmount: maxAmount,
+      configUpdatedAt: nowUtc,
     );
-    final updated = Map<int, SavingEntry>.from(state.entriesByAmount)
-      ..removeWhere((amount, _) => amount > maxAmount);
+    final updated = Map<int, SavingEntry>.from(state.entriesByAmount);
+    final updatedDeleted = Map<int, DeletedTile>.from(state.deletedByAmount);
 
-    state = ChallengeState(config: nextConfig, entriesByAmount: updated);
+    final toRemove =
+        updated.keys.where((amount) => amount > maxAmount).toList();
+    for (final amount in toRemove) {
+      updated.remove(amount);
+      updatedDeleted[amount] = DeletedTile(amount: amount, deletedAt: nowUtc);
+    }
+
+    state = ChallengeState(
+      config: nextConfig,
+      entriesByAmount: updated,
+      deletedByAmount: updatedDeleted,
+    );
     await _persist();
   }
 
@@ -284,6 +334,7 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
           clearGoalAmount || (goalAmount != null && goalAmount <= 0),
       goalPhotoFileName: goalPhotoFileName,
       clearGoalPhoto: clearGoalPhoto,
+      goalUpdatedAt: DateTime.now().toUtc(),
     );
     state = state.copyWith(config: nextConfig);
     await _persist();
@@ -302,20 +353,32 @@ class ChallengeNotifier extends Notifier<ChallengeState> {
       entriesByAmount: {
         for (final entry in data.entries) entry.amount: entry,
       },
+      deletedByAmount: {
+        for (final del in data.deletedEntries) del.amount: del,
+      },
     );
     await _persist(triggerSync: triggerSync);
   }
 
   Future<void> resetAll() async {
+    final nowUtc = DateTime.now().toUtc();
+    final tombstones = <int, DeletedTile>{
+      ...state.deletedByAmount,
+      for (final amount in state.entriesByAmount.keys)
+        amount: DeletedTile(amount: amount, deletedAt: nowUtc),
+    };
     await GoalPhotoService.deletePhoto(state.config.goalPhotoFileName);
     state = ChallengeState(
-      config: ChallengeConfig(startDate: DateTime.now()),
+      config: ChallengeConfig(
+        startDate: DateTime.now(),
+        configUpdatedAt: nowUtc,
+        goalUpdatedAt: nowUtc,
+      ),
       entriesByAmount: const {},
+      deletedByAmount: tombstones,
     );
-    await ref
-        .read(challengeRepositoryProvider)
-        .clearChallengeData(accountId: _activeAccountId);
-    ref.read(onChallengeLocalChangeProvider)?.call();
+    // Persist tombstones so reset deletions propagate to other devices.
+    await _persist();
   }
 }
 

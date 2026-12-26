@@ -170,16 +170,14 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 20),
         ],
 
-        // Optional Google Drive Sync (Web)
-        if (kIsWeb) ...[
-          Text(
-            'Google Drive Sync (Optional)',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 10),
-          _GoogleDriveSyncCard(sync: sync),
-          const SizedBox(height: 20),
-        ],
+        // Optional Google Drive Sync (All platforms)
+        Text(
+          'Google Drive Sync (Optional)',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        _GoogleDriveSyncCard(sync: sync),
+        const SizedBox(height: 20),
 
         // Backup & Reset
         Text('Backup & Data', style: Theme.of(context).textTheme.titleLarge),

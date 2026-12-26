@@ -197,7 +197,6 @@ void main() {
       final container = ProviderContainer(
         overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
       );
-      addTearDown(container.dispose);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -219,6 +218,9 @@ void main() {
       expect(find.text('Use offline'), findsNothing);
       expect(find.text('Gullak'), findsOneWidget);
       expect(prefs.getBool('onboarding_completed_v1'), isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
     });
   });
 }

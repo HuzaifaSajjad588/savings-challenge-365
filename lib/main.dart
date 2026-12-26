@@ -24,10 +24,9 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
-        if (kIsWeb)
-          onChallengeLocalChangeProvider.overrideWith(
-            (ref) => () => ref.read(syncProvider.notifier).onLocalDataChanged(),
-          ),
+        onChallengeLocalChangeProvider.overrideWith(
+          (ref) => () => ref.read(syncProvider.notifier).onLocalDataChanged(),
+        ),
       ],
       child: const SavingsChallengeApp(),
     ),

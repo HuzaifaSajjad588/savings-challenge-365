@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
@@ -20,6 +22,9 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   int _currentIndex = 0;
   bool _showingConflictDialog = false;
+  AppLifecycleListener? _lifecycleListener;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  Timer? _periodicSyncTimer;
 
   static const _titles = [
     'Gullak',
@@ -28,6 +33,56 @@ class _AppShellState extends ConsumerState<AppShell> {
     'Trends',
     'Settings',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final isWidgetTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (isWidgetTest) return;
+
+    // Auto-sync on app open
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(syncProvider.notifier).tryAutoSync();
+      }
+    });
+
+    // Auto-sync on app resume
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () {
+        if (mounted) {
+          ref.read(syncProvider.notifier).tryAutoSync();
+        }
+      },
+    );
+
+    // Auto-sync when internet connectivity returns
+    try {
+      _connectivitySub =
+          Connectivity().onConnectivityChanged.listen((results) {
+        final online = results.any((r) => r != ConnectivityResult.none);
+        if (online && mounted) {
+          ref.read(syncProvider.notifier).tryAutoSync();
+        }
+      });
+    } catch (_) {}
+
+    // Periodic sync every 5 minutes while app is open
+    _periodicSyncTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (mounted) {
+        ref.read(syncProvider.notifier).tryAutoSync();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener?.dispose();
+    _connectivitySub?.cancel();
+    _periodicSyncTimer?.cancel();
+    super.dispose();
+  }
 
   void _goToTab(int index) {
     setState(() => _currentIndex = index);

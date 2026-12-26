@@ -10,10 +10,12 @@ class ChallengeData {
   const ChallengeData({
     required this.config,
     required this.entries,
+    this.deletedEntries = const [],
   });
 
   final ChallengeConfig config;
   final List<SavingEntry> entries;
+  final List<DeletedTile> deletedEntries;
 }
 
 class ActiveGoogleAccount {
@@ -151,12 +153,15 @@ class ChallengeRepository {
   Future<void> saveChallengeData(
     ChallengeConfig config,
     Iterable<SavingEntry> entries, {
+    Iterable<DeletedTile> deletedEntries = const [],
     String? accountId,
   }) async {
     final payload = {
-      'version': 2,
+      'version': 3,
       'config': config.toJson(),
       'entries': entries.map((e) => e.toJson()).toList(),
+      if (deletedEntries.isNotEmpty)
+        'deletedEntries': deletedEntries.map((d) => d.toJson()).toList(),
     };
     await _prefs.setString(_dataKeyFor(accountId), jsonEncode(payload));
   }
@@ -196,14 +201,17 @@ class ChallengeRepository {
   String exportBackupJson(
     ChallengeConfig config,
     Iterable<SavingEntry> entries, {
+    Iterable<DeletedTile> deletedEntries = const [],
     bool includeExportedAt = true,
   }) {
     final payload = {
       'app': 'savings_challenge',
-      'version': 2,
+      'version': 3,
       if (includeExportedAt) 'exportedAt': DateTime.now().toIso8601String(),
       'config': config.toJson(includePhotoFileName: false),
       'entries': entries.map((e) => e.toJson()).toList(),
+      if (deletedEntries.isNotEmpty)
+        'deletedEntries': deletedEntries.map((d) => d.toJson()).toList(),
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -287,6 +295,25 @@ class ChallengeRepository {
       entries.add(entry);
     }
 
-    return ChallengeData(config: config, entries: entries);
+    final deletedEntries = <DeletedTile>[];
+    final rawDeleted = decoded['deletedEntries'];
+    if (rawDeleted is List) {
+      for (final item in rawDeleted) {
+        if (item is Map<String, dynamic>) {
+          try {
+            final del = DeletedTile.fromJson(item);
+            if (!seenAmounts.contains(del.amount)) {
+              deletedEntries.add(del);
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    return ChallengeData(
+      config: config,
+      entries: entries,
+      deletedEntries: deletedEntries,
+    );
   }
 }
