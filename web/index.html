@@ -7,6 +7,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Gullak — Offline 365-day money saving challenge tracker.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self';">
 
   <!-- PWA / iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -64,54 +65,6 @@
   </div>
 
   <script src="flutter_bootstrap.js" async></script>
-  <script>
-    (function () {
-      if (!('serviceWorker' in navigator)) return;
-
-      let waitingWorker = null;
-      let userRequestedReload = false;
-
-      const banner = document.getElementById('sw-update-banner');
-      const updateBtn = document.getElementById('sw-update-btn');
-
-      function showUpdatePrompt(worker) {
-        waitingWorker = worker;
-        banner.classList.add('visible');
-      }
-
-      updateBtn.addEventListener('click', () => {
-        if (!waitingWorker) return;
-        userRequestedReload = true;
-        banner.classList.remove('visible');
-        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-      });
-
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (userRequestedReload) {
-          window.location.reload();
-        }
-      });
-
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').then((reg) => {
-          if (reg.waiting && navigator.serviceWorker.controller) {
-            showUpdatePrompt(reg.waiting);
-          }
-          reg.addEventListener('updatefound', () => {
-            const newWorker = reg.installing;
-            if (!newWorker) return;
-            newWorker.addEventListener('statechange', () => {
-              if (
-                newWorker.state === 'installed' &&
-                navigator.serviceWorker.controller
-              ) {
-                showUpdatePrompt(newWorker);
-              }
-            });
-          });
-        }).catch(() => {});
-      });
-    })();
-  </script>
+  <script src="app_init.js" defer></script>
 </body>
 </html>

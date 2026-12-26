@@ -3,12 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self';" />
   <meta http-equiv="refresh" content="0; url=./app/" />
   <title>Gullak — Redirecting…</title>
   <link rel="icon" type="image/png" href="./app/favicon.png" />
-  <script>
-    window.location.replace('./app/' + window.location.search + window.location.hash);
-  </script>
+  <script src="./redirect.js"></script>
   <style>
     body {
       margin: 0;

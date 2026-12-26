@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self';" />
   <title>Privacy Policy — Gullak</title>
   <style>
     body {
@@ -33,16 +34,23 @@
     <p><a href="./home.html">&larr; Back to Gullak</a></p>
     <div class="box">
       <h1>Privacy Policy</h1>
-      <p class="muted">Last updated: December 26, 2026</p>
+      <p class="muted">Last updated: December 27, 2026</p>
 
-      <h2>1. Local-First Storage</h2>
+      <h2>1. Local-First Storage &amp; Device Security</h2>
       <p>
         Gullak runs entirely on your device. Your saving tiles, dates, notes, payment places,
-        and goal settings are stored locally in your browser (or on your phone). We do not operate
-        a backend server, shared database, analytics, or advertising trackers.
+        and goal settings are stored locally in your browser (<code>localStorage</code>) or app
+        preferences (<code>SharedPreferences</code>). We do not operate a backend server, shared
+        database, analytics, or advertising trackers.
+      </p>
+      <p>
+        <strong>Local data is not encrypted:</strong> Your locally saved challenge data is stored as
+        plain JSON on your device/browser. We strongly advise securing your device with a screen
+        lock and full-disk encryption, and avoiding shared or public devices when storing personal
+        financial records.
       </p>
 
-      <h2>2. Optional Google Sign-In &amp; Drive Sync</h2>
+      <h2>2. Optional Google Sign-In, Token Storage &amp; Drive Sync</h2>
       <p>
         Signing in with Google is completely optional. If you choose to sign in:
       </p>
@@ -53,6 +61,14 @@
           data separated on your device.
         </li>
         <li>
+          <strong>Where Sign-In Tokens Are Stored:</strong>
+          <ul>
+            <li><strong>Web:</strong> Your OAuth access token is kept in memory only for the active session and is never written to <code>localStorage</code> or cookies.</li>
+            <li><strong>Android:</strong> Sign-in credentials and tokens are managed by Android's Google Sign-In / Google Play Services account manager.</li>
+            <li><strong>Windows, Linux &amp; macOS:</strong> Your OAuth refresh token is stored in your operating system's secure credential storage (Windows Credential Manager, Linux <code>libsecret</code> keyring, or macOS Keychain).</li>
+          </ul>
+        </li>
+        <li>
           <strong>Google Drive Scope (<code>drive.appdata</code>):</strong> Gullak only requests
           access to its own hidden application folder (<code>appDataFolder</code>) in your personal
           Google Drive to store a single backup file (<code>savings_challenge_backup.json</code>).
@@ -60,8 +76,8 @@
         </li>
         <li>
           <strong>Control &amp; Deletion:</strong> You can sign out (and optionally remove that account's
-          local data from your device), disconnect Google access, or delete your Drive backup file at
-          any time from Settings.
+          local data from your device), disconnect Google access (which revokes tokens and deletes stored
+          desktop refresh tokens), or delete your Drive backup file at any time from Settings.
         </li>
       </ul>
 
