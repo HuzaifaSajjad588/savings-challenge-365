@@ -1,6 +1,6 @@
 <div align="center">
 
-# 365-Day Savings Challenge
+# Gullak — 365-Day Savings Challenge
 
 **A calm, warm, 100% offline Flutter app to save Rs 66,795 one tile at a time.**
 

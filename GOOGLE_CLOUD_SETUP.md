@@ -1,4 +1,4 @@
-# Google Cloud & Brand Verification Setup (TileSave 365)
+# Google Cloud & Brand Verification Setup (Gullak)
 
 Follow these steps to enable optional Google Drive `appDataFolder` sync for your public Web PWA.
 
@@ -7,7 +7,7 @@ Follow these steps to enable optional Google Drive `appDataFolder` sync for your
 ## Part 1: Google Cloud Project & Web Client ID
 
 1. **Create a Project**
-   - Go to [Google Cloud Console](https://console.cloud.google.com/) and create a new project (e.g. `TileSave 365`).
+   - Go to [Google Cloud Console](https://console.cloud.google.com/) and create a new project (e.g. `Gullak`).
 
 2. **Enable Google Drive API**
    - Go to **APIs & Services → Library**.
@@ -17,7 +17,7 @@ Follow these steps to enable optional Google Drive `appDataFolder` sync for your
    - Go to **Google Auth platform → Branding / Audience** (or **APIs & Services → OAuth consent screen**).
    - Choose **External** user type.
    - Fill in:
-     - **App name:** `TileSave 365`
+     - **App name:** `Gullak`
      - **User support email:** your email
      - **App logo:** upload `assets/icon/app_icon.png` (or `web/icons/Icon-192.png`)
      - **Application home page:** `https://HuzaifaSajjad588.github.io/savings-challenge-365/`
@@ -31,7 +31,7 @@ Follow these steps to enable optional Google Drive `appDataFolder` sync for your
 
 4. **Create Web OAuth Client ID (No Client Secret Needed)**
    - Go to **Clients → Create Client → Web application**.
-   - Name: `TileSave 365 Web`
+   - Name: `Gullak Web`
    - **Authorized JavaScript origins:**
      - `https://HuzaifaSajjad588.github.io`
      - `http://localhost:8080` *(optional, for local testing)*

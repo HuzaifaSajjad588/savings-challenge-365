@@ -52,7 +52,7 @@ sw_path = os.path.join(DIST_APP, "sw.js")
 with open(sw_path, "r", encoding="utf-8") as f:
     sw_src = f.read()
 
-version = f"tilesave-v{int(time.time())}"
+version = f"gullak-v{int(time.time())}"
 sw_out = sw_src.replace("/*CACHE_VERSION*/", version).replace(
     "/*PRECACHE_URLS*/", json.dumps(precache, indent=2)
 )

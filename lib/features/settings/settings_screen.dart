@@ -236,7 +236,7 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 ListTile(
                   leading: const Icon(Icons.home_outlined),
-                  title: const Text('TileSave 365 Home Page'),
+                  title: const Text('Gullak Home Page'),
                   trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                   onTap: () => openRelativePage('../'),
                 ),
@@ -379,7 +379,7 @@ class SettingsScreen extends ConsumerWidget {
       await BackupIo.exportJsonFile(
         fileName: 'savings_challenge_backup_$stamp.json',
         jsonContent: jsonStr,
-        subject: 'TileSave 365 Backup ($stamp)',
+        subject: 'Gullak Backup ($stamp)',
       );
 
       if (context.mounted) {

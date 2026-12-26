@@ -146,7 +146,7 @@ This document explains **every file, folder, class, package, and configuration**
 - **`pubspec.yaml`**
   - Packages: `flutter_riverpod`, `shared_preferences`, `fl_chart`, `intl`, `flutter_local_notifications`, `timezone`, `file_picker`, `path_provider`, `share_plus`, and dev package `flutter_launcher_icons`.
 - **`android/app/src/main/AndroidManifest.xml`**
-  - App label set to `"365 Savings"` and `POST_NOTIFICATIONS` permission added for Android 13+ reminders.
+  - App label set to `"Gullak"` and `POST_NOTIFICATIONS` permission added for Android 13+ reminders.
 - **`android/app/build.gradle.kts` & `android/gradle.properties`**
   - `compileSdk = 37` and `isCoreLibraryDesugaringEnabled = true` with `desugar_jdk_libs:2.1.4` (required by `flutter_local_notifications`).
   - `kotlin.incremental=false` in `gradle.properties` for reliable Windows release builds.

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.savingschallenge" "\0"
-            VALUE "FileDescription", "savings_challenge" "\0"
+            VALUE "FileDescription", "Gullak" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "savings_challenge" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.savingschallenge. All rights reserved." "\0"
             VALUE "OriginalFilename", "savings_challenge.exe" "\0"
-            VALUE "ProductName", "savings_challenge" "\0"
+            VALUE "ProductName", "Gullak" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

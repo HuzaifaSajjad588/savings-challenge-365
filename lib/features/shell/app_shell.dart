@@ -22,7 +22,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _showingConflictDialog = false;
 
   static const _titles = [
-    'TileSave 365',
+    'Gullak',
     'Saving Tiles',
     'Calendar',
     'Trends',
