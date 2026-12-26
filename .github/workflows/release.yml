@@ -53,7 +53,7 @@ jobs:
             --dart-define=GOOGLE_ANDROID_CLIENT_ID="${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}"
           cp build/app/outputs/flutter-apk/app-release.apk Gullak.apk
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: Gullak.apk
@@ -92,7 +92,7 @@ jobs:
           & $iscc scripts\gullak_installer.iss
           Copy-Item build\windows\installer\GullakSetup.exe GullakSetup.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
           path: GullakSetup.exe
@@ -154,7 +154,7 @@ jobs:
           chmod +x appimagetool
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir Gullak.AppImage
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-bundle
           path: |
@@ -189,7 +189,7 @@ jobs:
           ln -s /Applications dmg_stage/Applications
           hdiutil create -volname "Gullak" -srcfolder dmg_stage -ov -format UDZO Gullak.dmg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-dmg
           path: Gullak.dmg
