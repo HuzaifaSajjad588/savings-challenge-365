@@ -182,7 +182,7 @@ void main() {
       expect(prefs.getBool('onboarding_completed_v1'), isTrue);
     });
 
-    testWidgets('Signed-in user on restart sees Reconnect button (no onboarding) and Sign out does not restart onboarding',
+    testWidgets('Signed-in user on restart sees Reconnect button (no onboarding) and Sign out shows login menu again',
         (tester) async {
       final prefs = await setupPrefs(
         onboardingDone: true,
@@ -212,12 +212,12 @@ void main() {
       await container
           .read(syncProvider.notifier)
           .signOut(removeLocalAccountData: false);
-      await container.read(challengeProvider.notifier).resetAll();
       await tester.pumpAndSettle();
 
-      expect(find.text('Use offline'), findsNothing);
-      expect(find.text('Gullak'), findsOneWidget);
-      expect(prefs.getBool('onboarding_completed_v1'), isTrue);
+      // After logout (and on refresh), login menu appears again
+      expect(find.text('Sign in with Google'), findsOneWidget);
+      expect(find.text('Use offline'), findsOneWidget);
+      expect(prefs.getBool('onboarding_completed_v1'), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();

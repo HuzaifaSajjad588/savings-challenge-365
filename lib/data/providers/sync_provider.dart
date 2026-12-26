@@ -4,6 +4,7 @@ import '../../core/services/google_drive_sync_service.dart';
 import '../../core/utils/challenge_merge.dart';
 import '../repositories/challenge_repository.dart';
 import 'challenge_provider.dart';
+import 'onboarding_provider.dart';
 
 /// Represents an unresolvable conflict between local account data and Google Drive data.
 class SyncConflict {
@@ -486,6 +487,7 @@ class SyncNotifier extends Notifier<SyncState> {
     await _repo.saveActiveAccount(null);
     state = const SyncState();
     ref.read(challengeProvider.notifier).reloadFromActiveAccount();
+    await ref.read(onboardingCompletedProvider.notifier).resetOnboarding();
   }
 
   Future<void> deleteDriveData() async {

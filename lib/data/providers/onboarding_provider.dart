@@ -11,6 +11,11 @@ class OnboardingNotifier extends Notifier<bool> {
     await ref.read(challengeRepositoryProvider).markOnboardingCompleted();
     state = true;
   }
+
+  Future<void> resetOnboarding() async {
+    await ref.read(challengeRepositoryProvider).clearOnboardingCompleted();
+    state = false;
+  }
 }
 
 final onboardingCompletedProvider =

@@ -62,6 +62,10 @@ class ChallengeRepository {
     await _prefs.setBool(_onboardingDoneKey, true);
   }
 
+  Future<void> clearOnboardingCompleted() async {
+    await _prefs.remove(_onboardingDoneKey);
+  }
+
   static String _dataKeyFor(String? accountId) {
     if (accountId == null || accountId.isEmpty) return _guestChallengeKey;
     return '${_guestChallengeKey}_google_$accountId';
