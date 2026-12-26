@@ -75,6 +75,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final sync = ref.watch(syncProvider);
 
     ref.listen<SyncConflict?>(
       syncProvider.select((s) => s.conflict),
@@ -98,6 +99,25 @@ class _AppShellState extends ConsumerState<AppShell> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_titles[_currentIndex]),
+        actions: [
+          if (sync.isSignedIn && (sync.needsReconnect || !sync.hasLiveToken))
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton.icon(
+                onPressed: sync.isSyncing
+                    ? null
+                    : () => ref.read(syncProvider.notifier).reconnect(),
+                icon: Icon(Icons.refresh_rounded, size: 16, color: colors.accent),
+                label: Text(
+                  sync.isSyncing ? 'Syncing...' : 'Reconnect',
+                  style: TextStyle(
+                    color: colors.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       body: IndexedStack(
         index: _currentIndex,

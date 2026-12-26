@@ -48,6 +48,27 @@ class ChallengeRepository {
   static const String _guestChallengeKey = 'savings_challenge_data_v1';
   static const String _settingsKey = 'savings_challenge_settings_v1';
   static const String _activeAccountKey = 'active_google_account_v1';
+  static const String _onboardingDoneKey = 'onboarding_completed_v1';
+
+  /// Returns true if onboarding was already completed/skipped, OR if the user
+  /// already has existing challenge data from an earlier version (update case).
+  bool isOnboardingCompleted() {
+    if (_prefs.getBool(_onboardingDoneKey) == true) return true;
+
+    final hasExistingData = _prefs.containsKey(_guestChallengeKey) ||
+        _prefs.containsKey(_activeAccountKey) ||
+        _prefs.getKeys().any((k) => k.startsWith('${_guestChallengeKey}_google_'));
+    if (hasExistingData) {
+      // Existing user updating to this version -> mark complete & skip onboarding.
+      _prefs.setBool(_onboardingDoneKey, true);
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> markOnboardingCompleted() async {
+    await _prefs.setBool(_onboardingDoneKey, true);
+  }
 
   static String _dataKeyFor(String? accountId) {
     if (accountId == null || accountId.isEmpty) return _guestChallengeKey;

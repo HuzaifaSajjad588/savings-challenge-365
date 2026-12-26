@@ -124,11 +124,12 @@ class SyncNotifier extends Notifier<SyncState> {
     await uploadWithPreCheck();
   }
 
-  /// Signs in with Google, checks guest data migration, and syncs with Drive.
-  /// [askMoveGuestData] is invoked only if guest has entries and target account is empty.
-  Future<void> signInAndSync({
+  /// Signs in with Google, checks guest data migration, and optionally syncs with Drive.
+  /// Returns `true` if sign-in completed, `false` if cancelled/failed.
+  Future<bool> signInAndSync({
     required Future<bool?> Function(String email, int guestEntryCount)
         askMoveGuestData,
+    bool enableSyncImmediately = true,
   }) async {
     state = state.copyWith(isSyncing: true, clearError: true);
     try {
@@ -148,12 +149,13 @@ class SyncNotifier extends Notifier<SyncState> {
           accountLocal != null && accountLocal.entries.isNotEmpty;
 
       // Ask before moving guest data into an empty Google account.
-      if (guestHasEntries && !accountLocalHasEntries && remote == null) {
-        final move = await askMoveGuestData(info.email, guestData.entries.length);
+      if (guestHasEntries && !accountLocalHasEntries) {
+        final move =
+            await askMoveGuestData(info.email, guestData.entries.length);
         if (move == null) {
           // User cancelled sign-in.
           state = state.copyWith(isSyncing: false);
-          return;
+          return false;
         }
         if (move == true) {
           await _repo.saveChallengeData(
@@ -166,14 +168,14 @@ class SyncNotifier extends Notifier<SyncState> {
       }
 
       await _repo.saveActiveAccount(nextAccount);
-      await _repo.setSyncEnabled(info.accountId, true);
+      await _repo.setSyncEnabled(info.accountId, enableSyncImmediately);
       ref.read(challengeProvider.notifier).reloadFromActiveAccount();
 
       final lastRemoteMod = _repo.loadLastRemoteModified(info.accountId);
       state = SyncState(
         account: nextAccount,
         accessToken: info.accessToken,
-        syncEnabled: true,
+        syncEnabled: enableSyncImmediately,
         isSyncing: false,
         pendingSync: _repo.isPendingSync(info.accountId),
         needsReconnect: false,
@@ -181,18 +183,23 @@ class SyncNotifier extends Notifier<SyncState> {
         lastRemoteModified: lastRemoteMod,
       );
 
-      await _reconcileAfterConnect(remote);
+      if (enableSyncImmediately) {
+        await _reconcileAfterConnect(remote);
+      }
+      return true;
     } on DriveSyncException catch (e) {
       state = state.copyWith(
         isSyncing: false,
         needsReconnect: e.needsReconnect,
         errorMessage: e.message,
       );
+      return false;
     } catch (e) {
       state = state.copyWith(
         isSyncing: false,
         errorMessage: 'Sign-in failed: $e',
       );
+      return false;
     }
   }
 
@@ -382,7 +389,22 @@ class SyncNotifier extends Notifier<SyncState> {
     await _repo.setSyncEnabled(account.accountId, enabled);
     state = state.copyWith(syncEnabled: enabled, clearError: true);
     if (enabled && state.hasLiveToken) {
-      await uploadWithPreCheck();
+      state = state.copyWith(isSyncing: true, clearError: true);
+      try {
+        final remote = await _drive.downloadBackupFile(state.accessToken!);
+        await _reconcileAfterConnect(remote);
+      } on DriveSyncException catch (e) {
+        state = state.copyWith(
+          isSyncing: false,
+          needsReconnect: e.needsReconnect,
+          errorMessage: e.message,
+        );
+      } catch (e) {
+        state = state.copyWith(
+          isSyncing: false,
+          errorMessage: 'Sync failed: $e',
+        );
+      }
     }
   }
 

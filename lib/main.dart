@@ -5,8 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/providers/challenge_provider.dart';
+import 'data/providers/onboarding_provider.dart';
 import 'data/providers/settings_provider.dart';
 import 'data/providers/sync_provider.dart';
+import 'features/onboarding/onboarding_screen.dart';
 import 'features/shell/app_shell.dart';
 
 Future<void> main() async {
@@ -38,6 +40,7 @@ class SavingsChallengeApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final onboardingDone = ref.watch(onboardingCompletedProvider);
 
     return MaterialApp(
       title: 'Gullak',
@@ -45,7 +48,7 @@ class SavingsChallengeApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: settings.themeMode,
-      home: const AppShell(),
+      home: onboardingDone ? const AppShell() : const OnboardingScreen(),
     );
   }
 }
