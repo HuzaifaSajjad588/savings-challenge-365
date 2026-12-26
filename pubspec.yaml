@@ -77,6 +77,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/icon/app_icon.png
+
   fonts:
     - family: SourceSerif4
       fonts:

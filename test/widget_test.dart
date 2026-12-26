@@ -106,7 +106,7 @@ void main() {
   });
 
   group('First-launch onboarding flow', () {
-    testWidgets('First launch shows onboarding, Skip enters app & persists across restart',
+    testWidgets('First launch shows welcome with logo, Use offline, Privacy & Terms, and persists across restart',
         (tester) async {
       final prefs = await setupPrefs(onboardingDone: false);
 
@@ -118,16 +118,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Screen 1 shown on fresh install
-      expect(find.text('Welcome to Gullak'), findsOneWidget);
+      expect(find.text('Gullak'), findsOneWidget);
       expect(find.text('Sign in with Google'), findsOneWidget);
-      expect(find.text('Skip, use offline'), findsOneWidget);
+      expect(find.text('Use offline'), findsOneWidget);
+      expect(find.text('Privacy'), findsOneWidget);
+      expect(find.text('Terms'), findsOneWidget);
 
-      // Tap Skip, use offline
-      await tester.tap(find.text('Skip, use offline'));
+      await tester.tap(find.text('Use offline'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Gullak'), findsOneWidget);
+      expect(find.text('Use offline'), findsNothing);
       expect(prefs.getBool('onboarding_completed_v1'), isTrue);
 
       // Simulated app restart -> goes straight into AppShell
@@ -138,11 +138,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to Gullak'), findsNothing);
-      expect(find.text('Gullak'), findsOneWidget);
+      expect(find.text('Use offline'), findsNothing);
+      expect(find.text('Home'), findsWidgets);
     });
 
-    testWidgets('Existing user with data (update) skips onboarding automatically',
+    testWidgets('User with saved tiles who never saw welcome sees it once without losing data',
         (tester) async {
       final prefs = await setupPrefs(
         onboardingDone: false,
@@ -171,7 +171,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Welcome to Gullak'), findsNothing);
+      // Sees welcome screen once
+      expect(find.text('Use offline'), findsOneWidget);
+
+      await tester.tap(find.text('Use offline'));
+      await tester.pumpAndSettle();
+
+      // Existing saved tile Rs 50 is still intact
       expect(find.text('Rs 50'), findsWidgets);
       expect(prefs.getBool('onboarding_completed_v1'), isTrue);
     });
@@ -201,18 +207,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Straight into AppShell with Reconnect button visible in AppBar
-      expect(find.text('Welcome to Gullak'), findsNothing);
+      expect(find.text('Use offline'), findsNothing);
       expect(find.text('Reconnect'), findsOneWidget);
 
-      // Sign out & Reset -> onboarding must NOT reappear
       await container
           .read(syncProvider.notifier)
           .signOut(removeLocalAccountData: false);
       await container.read(challengeProvider.notifier).resetAll();
       await tester.pumpAndSettle();
 
-      expect(find.text('Welcome to Gullak'), findsNothing);
+      expect(find.text('Use offline'), findsNothing);
       expect(find.text('Gullak'), findsOneWidget);
       expect(prefs.getBool('onboarding_completed_v1'), isTrue);
     });

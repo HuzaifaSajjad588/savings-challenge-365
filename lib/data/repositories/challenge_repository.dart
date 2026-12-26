@@ -50,20 +50,10 @@ class ChallengeRepository {
   static const String _activeAccountKey = 'active_google_account_v1';
   static const String _onboardingDoneKey = 'onboarding_completed_v1';
 
-  /// Returns true if onboarding was already completed/skipped, OR if the user
-  /// already has existing challenge data from an earlier version (update case).
+  /// Returns true only if the user already completed or skipped onboarding.
+  /// People with saved tiles who never saw onboarding will see it once without losing data.
   bool isOnboardingCompleted() {
-    if (_prefs.getBool(_onboardingDoneKey) == true) return true;
-
-    final hasExistingData = _prefs.containsKey(_guestChallengeKey) ||
-        _prefs.containsKey(_activeAccountKey) ||
-        _prefs.getKeys().any((k) => k.startsWith('${_guestChallengeKey}_google_'));
-    if (hasExistingData) {
-      // Existing user updating to this version -> mark complete & skip onboarding.
-      _prefs.setBool(_onboardingDoneKey, true);
-      return true;
-    }
-    return false;
+    return _prefs.getBool(_onboardingDoneKey) == true;
   }
 
   Future<void> markOnboardingCompleted() async {

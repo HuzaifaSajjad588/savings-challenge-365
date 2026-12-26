@@ -238,7 +238,7 @@ class SettingsScreen extends ConsumerWidget {
                   leading: const Icon(Icons.home_outlined),
                   title: const Text('Gullak Home Page'),
                   trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                  onTap: () => openRelativePage('../'),
+                  onTap: () => openRelativePage('../home.html'),
                 ),
                 const Divider(),
                 ListTile(

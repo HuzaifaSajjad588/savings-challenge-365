@@ -20,7 +20,7 @@ Follow these steps to enable optional Google Drive `appDataFolder` sync for your
      - **App name:** `Gullak`
      - **User support email:** your email
      - **App logo:** upload `assets/icon/app_icon.png` (or `web/icons/Icon-192.png`)
-     - **Application home page:** `https://HuzaifaSajjad588.github.io/savings-challenge-365/`
+     - **Application home page:** `https://HuzaifaSajjad588.github.io/savings-challenge-365/home.html`
      - **Application privacy policy link:** `https://HuzaifaSajjad588.github.io/savings-challenge-365/privacy.html`
      - **Application terms of service link:** `https://HuzaifaSajjad588.github.io/savings-challenge-365/terms.html`
      - **Authorized domains:** `github.io` (or `HuzaifaSajjad588.github.io`)
@@ -50,7 +50,7 @@ Follow these steps to enable optional Google Drive `appDataFolder` sync for your
 Until you publish, only listed **Test users** can sign in. To allow any public user:
 
 1. **Verify Domain Ownership in Google Search Console**
-   - Go to [Google Search Console](https://search.google.com/search-console) and add property `https://HuzaifaSajjad588.github.io/savings-challenge-365/` (using HTML tag or file verification in `landing/index.html`).
+   - Go to [Google Search Console](https://search.google.com/search-console) and add property `https://HuzaifaSajjad588.github.io/savings-challenge-365/` (using HTML tag or file verification in `landing/home.html`).
 
 2. **Publish App**
    - In Google Cloud Console → **Audience**, click **Publish App** to move from *Testing* to *In production*.
