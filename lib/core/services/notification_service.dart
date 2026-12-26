@@ -16,7 +16,9 @@ class NotificationService {
   static const int _reminderNotificationId = 1001;
 
   Future<void> init() async {
-    if (_initialized || kIsWeb) return;
+    if (_initialized || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
     try {
       tz_data.initializeTimeZones();
       const androidSettings =

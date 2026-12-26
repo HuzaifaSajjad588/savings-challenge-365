@@ -15,9 +15,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
 
-  // Skip notification setup on web.
-  if (!kIsWeb) {
-    await NotificationService.instance.init();
+  // Initialize local notifications only on Android without blocking first frame.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    NotificationService.instance.init();
   }
 
   runApp(

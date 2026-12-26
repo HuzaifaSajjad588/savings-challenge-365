@@ -102,8 +102,8 @@ class SettingsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
 
-        // Daily Reminder (Android/mobile only; skipped on web)
-        if (!kIsWeb) ...[
+        // Daily Reminder (Android only)
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
           Text('Daily Reminder', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 10),
           SectionCard(

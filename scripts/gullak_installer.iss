@@ -1,5 +1,5 @@
 #define MyAppName "Gullak"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Huzaifa Sajjad"
 #define MyAppURL "https://huzaifasajjad588.github.io/savings-challenge-365/"
 #define MyAppExeName "savings_challenge.exe"
