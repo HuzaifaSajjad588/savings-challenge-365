@@ -1,98 +1,107 @@
 <div align="center">
 
-# Gullak — 365-Day Savings Challenge
+<img src="assets/icon/app_icon.png" alt="Gullak logo" width="88" />
 
-**A calm, warm, 100% offline Flutter app to save Rs 66,795 one tile at a time.**
+# Gullak
 
-![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?style=flat-square&logo=flutter)
-![Dart](https://img.shields.io/badge/Dart-Null%20Safe-0175C2?style=flat-square&logo=dart)
-![State](https://img.shields.io/badge/State-Riverpod-00A8E8?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android)
-![Offline](https://img.shields.io/badge/Storage-100%25%20Offline%20JSON-D97757?style=flat-square)
+**Save Rs 66,795 in 365 days — one calm, offline tile at a time.**
+
+<p>
+  <a href="https://huzaifasajjad588.github.io/savings-challenge-365/app/">
+    <img src="https://img.shields.io/badge/Web%20App-Open%20PWA-D97757?style=for-the-badge" alt="Web App" />
+  </a>
+  <a href="https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/Gullak.apk">
+    <img src="https://img.shields.io/badge/Android%20APK-Download-141413?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Download Android APK" />
+  </a>
+  <a href="https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/GullakSetup.exe">
+    <img src="https://img.shields.io/badge/Windows-Setup.exe-141413?style=for-the-badge&logo=windows&logoColor=0078D6" alt="Download Windows Installer" />
+  </a>
+  <a href="https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/Gullak.AppImage">
+    <img src="https://img.shields.io/badge/Linux-AppImage-141413?style=for-the-badge&logo=linux&logoColor=FCC624" alt="Download Linux AppImage" />
+  </a>
+  <a href="https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/Gullak.dmg">
+    <img src="https://img.shields.io/badge/macOS-Universal%20.dmg-141413?style=for-the-badge&logo=apple&logoColor=FFFFFF" alt="Download macOS DMG" />
+  </a>
+</p>
+
+<p>
+  <a href="https://github.com/HuzaifaSajjad588/savings-challenge-365/actions/workflows/deploy_web.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/HuzaifaSajjad588/savings-challenge-365/deploy_web.yml?style=flat-square&label=Deploy%20PWA" alt="Deploy PWA status" />
+  </a>
+  <a href="https://github.com/HuzaifaSajjad588/savings-challenge-365/releases">
+    <img src="https://img.shields.io/github/v/release/HuzaifaSajjad588/savings-challenge-365?style=flat-square&label=Release&color=D97757" alt="Latest Release" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-141413?style=flat-square" alt="MIT License" />
+  </a>
+</p>
 
 </div>
 
 ---
 
-## Overview
+<p align="center">
+  <img src="docs/screenshots/laptop_home_light.png" alt="Gullak dashboard on laptop (light mode)" width="100%" />
+</p>
 
-The **365-Day Savings Challenge** turns saving money into a flexible, calm to-do list. You have **365 tiles** (`Rs 1` to `Rs 365`), totaling **Rs 66,795** ($\frac{365 \times 366}{2}$). Mark any amount on any date in any order—even multiple tiles on the same day—while tracking streaks, payment places, and progress toward your personal goal.
+<p align="center">
+  <img src="docs/screenshots/phone_home_light.png" alt="Gullak Home screen on phone (light mode)" width="31%" />
+  &nbsp;
+  <img src="docs/screenshots/phone_tiles_dark.png" alt="Gullak Tiles grid on phone (dark mode)" width="31%" />
+  &nbsp;
+  <img src="docs/screenshots/phone_trends_light.png" alt="Gullak Trends charts on phone (light mode)" width="31%" />
+</p>
 
 ---
+
+## Why Gullak
+
+Most savings trackers lock you into rigid daily amounts or require an account before you can even start. **Gullak** treats the 365-day challenge like a calm, offline to-do list: save big on payday, save small on quiet days, and keep full control of your data.
 
 ## Features
 
-| Feature | Highlights |
+| Feature | What it does |
 |---|---|
-| **Home & Goal Card** | Custom goal name, optional photo & target amount (capped at 100%), animated total saved, progress bar, streaks, Today's Suggestion, Surprise Me, and Recent Entries. |
-| **I have Rs X** | Enter cash on hand and get the **fewest unmarked tiles** that sum to `X` (or closest below `X`) via debounced 0/1 knapsack DP, with editable chips before marking. |
-| **Tiles Grid** | Interactive `1..maxAmount` grid with `All / Pending / Done` filters, numeric search, single-tap mark/edit/undo sheets, and **Multi-Select** batch saving. |
-| **Payment Places** | Tag every saving as **Cash**, **Easypaisa**, **JazzCash**, or **Bank** (older entries default to Cash), with totals broken down on Trends. |
-| **Calendar** | Monthly heatmap shaded by daily saving totals; tap any non-future date to inspect entries or add a saving for that date. |
-| **Trends** | Cumulative actual vs. on-plan line chart (`fl_chart`), monthly bar chart, ahead/behind plan in `Rs`, highest day, average per active day, and projected finish date. |
-| **Settings & Backup** | Light / Dark / System theme, editable start date & max amount, optional daily local notification reminder, `.json` backup export/import (backward-compatible with v1 backups), and double-confirmed reset. |
+| **Flexible 1–365 Tiles** | Mark any tile on any date, in any order, with multi-select and instant Undo. |
+| **I have Rs X** | Enter cash on hand and get the fewest unmarked tiles that match or come closest below it. |
+| **Goal Card** | Set a personal goal name, optional target amount, and (on mobile) a photo. |
+| **Payment Places** | Tag entries as **Cash**, **Easypaisa**, **JazzCash**, or **Bank** and view totals on Trends. |
+| **Calendar & Trends** | Monthly saving heatmap, cumulative actual vs. on-plan line chart, and projected finish date. |
+| **Optional Drive Sync** | Back up to your own private Google Drive `appDataFolder` on Web, with zero shared database. |
 
----
+## How the challenge works
 
-## Design System
+1. You start with **365 tiles** numbered `Rs 1` through `Rs 365`.
+2. Each tile can be marked **only once**; saving all of them totals **Rs 66,795** (`365 × 366 / 2`).
+3. Mark tiles in any order—even multiple tiles on the same day—and watch your streaks and progress grow.
 
-Warm, minimal Material 3 styling inspired by editorial paper interfaces:
-- **Light:** `#FAF9F5` background · `#FFFFFF` cards · `#F0EEE6` secondary · `#E8E6DC` 1px borders
-- **Dark:** `#262624` background · `#30302E` cards · `#1F1E1D` secondary · `#3D3D3A` 1px borders
-- **Accent:** `#D97757` (Terracotta)
-- **Typography:** Bundled `Source Serif 4` for headings & large totals, `Inter` for body & tile numbers.
+## Privacy
 
----
+- **Local-first by default:** All tiles, notes, and goals stay on your device (`SharedPreferences`).
+- **No backend or tracking:** No developer server, ads, or analytics.
+- **Optional Google Drive sync:** If you sign in on the Web App, your Google email identifies your account locally and syncs one JSON file (`savings_challenge_backup.json`) solely inside your own hidden Drive `appDataFolder`. See the [Privacy Policy](https://huzaifasajjad588.github.io/savings-challenge-365/privacy.html).
 
-## Project Structure
+## Install
 
-```text
-lib/
-├── core/
-│   ├── services/        # NotificationService, GoalPhotoService
-│   ├── theme/           # Single-source Light & Dark Material 3 theme
-│   └── utils/           # Calendar-date math, formatters, TileMatcher (DP)
-├── data/
-│   ├── models/          # ChallengeConfig, SavingEntry, AppSettings
-│   ├── providers/       # Riverpod Notifiers (ChallengeNotifier, SettingsNotifier)
-│   └── repositories/    # SharedPreferences JSON storage & backup validation
-├── features/
-│   ├── home/            # Home screen + Goal Card
-│   ├── tiles/           # 1..365 grid, filters, search, multi-select
-│   ├── calendar/        # Monthly heatmap & day detail sheet
-│   ├── trends/          # Line/bar charts, pace insights, payment place totals
-│   ├── settings/        # Theme, config, reminders, JSON backup, reset
-│   └── shell/           # 5-tab NavigationBar shell
-└── widgets/             # SectionCard, AnimatedRupeeText, sheets
-```
+- **Web App (Phone & Desktop PWA):** Open [**huzaifasajjad588.github.io/savings-challenge-365**](https://huzaifasajjad588.github.io/savings-challenge-365/) and choose **Add to Home Screen** / **Install**.
+- **Android:** Download [`Gullak.apk`](https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/Gullak.apk) from the [Latest Release](https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest).
+- **Windows:** Download [`GullakSetup.exe`](https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/GullakSetup.exe) (unsigned installer: click *More info → Run anyway* if SmartScreen prompts).
+- **Linux:** Download [`Gullak.AppImage`](https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/Gullak.AppImage) or [`Gullak-linux.tar.gz`](https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/Gullak-linux.tar.gz).
+- **macOS (Intel & Apple Silicon):** Download [`Gullak.dmg`](https://github.com/HuzaifaSajjad588/savings-challenge-365/releases/latest/download/Gullak.dmg) (unsigned app: right-click → *Open* on first launch).
 
-For a file-by-file walkthrough, see [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) or [`365_Savings_Challenge_Guide.pdf`](365_Savings_Challenge_Guide.pdf).
-
----
-
-## Getting Started
+## Build from source
 
 ```bash
-# 1. Install dependencies
+git clone https://github.com/HuzaifaSajjad588/savings-challenge-365.git
+cd savings-challenge-365
 flutter pub get
-
-# 2. Static analysis & tests
 flutter analyze
 flutter test
-
-# 3. Run on a connected Android device
-flutter run
-
-# 4. Build release APK
 flutter build apk --release
 ```
 
-The release APK is generated at `build/app/outputs/flutter-apk/app-release.apk`.
+## Documentation
 
----
-
-## Verification
-
-- `flutter analyze`: **0 issues**
-- `flutter test`: **19 / 19 unit & widget tests passing**
-- `flutter build apk --release`: **Built cleanly**
+- [Project Guide (Architecture & File Map)](docs/PROJECT_GUIDE.md)
+- [Project Guide (PDF)](docs/365_Savings_Challenge_Guide.pdf)
+- [Google Cloud & OAuth Verification Setup](docs/GOOGLE_CLOUD_SETUP.md)
